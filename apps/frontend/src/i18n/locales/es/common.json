@@ -108,6 +108,13 @@
     "axisY": "eje Y",
     "ariaXY": "Gráfico de {{y}} en función de {{x}}"
   },
+  "photos": {
+    "pending": "Foto pendiente de autorización",
+    "controlRoom": {
+      "alt": "Sala de control del reactor RA-0",
+      "caption": "Sala de control · RA-0"
+    }
+  },
   "footer": {
     "version": "SSE-330 v1.0.0",
     "readOnly": "RA-0 · Sistema de solo lectura"

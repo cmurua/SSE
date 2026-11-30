@@ -4,7 +4,15 @@
 import type { Resource, ResourceLanguage } from "i18next";
 
 // `variables` (nombres de las senales del catalogo) se suma en la tarea 7.4.
-export const NAMESPACES = ["common", "auth", "realtime", "historicals", "help"] as const;
+export const NAMESPACES = [
+  "common",
+  "auth",
+  "home",
+  "realtime",
+  "historicals",
+  "help",
+  "about",
+] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 
 const FILES = import.meta.glob<ResourceLanguage[string]>("./locales/*/*.json", {
