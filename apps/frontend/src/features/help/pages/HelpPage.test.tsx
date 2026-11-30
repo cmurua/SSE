@@ -5,12 +5,15 @@
 // inexistente no se ve en la URL (<Navigate> navega en un efecto, que en un
 // render estatico no corre): se prueba que la pantalla no muestra nada, y el
 // destino de la redireccion en resolveHelpRoute (helpRoutes.test.ts).
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import "@/i18n";
 import { HelpMarkdown } from "../components/HelpMarkdown";
 import { HELP_SECTIONS } from "../services/helpContent";
+import { MANUAL_PDF_URL } from "../services/helpRoutes";
 import { HelpPage } from "./HelpPage";
 
 function renderAt(url: string) {
@@ -43,6 +46,18 @@ const panelTitles = (html: string) =>
 describe("HelpPage", () => {
   it("muestra el titulo de la pantalla", () => {
     expect(renderAt("/help/introduccion")).toContain('<div class="banner">Guía de ayuda</div>');
+  });
+
+  it("ofrece el manual en PDF en todas las secciones, y el archivo existe", () => {
+    for (const section of HELP_SECTIONS) {
+      const link = /<a [^>]*data-manual-pdf[^>]*>([^<]*)<\/a>/.exec(renderAt(`/help/${section}`));
+      expect(link?.[0]).toContain(`href="${MANUAL_PDF_URL}"`);
+      expect(link?.[0]).toContain("download");
+      expect(link?.[1]).toBe("Descargar manual (PDF)");
+    }
+    // public/ se sirve en la raiz de la app: /manual/x.pdf es public/manual/x.pdf.
+    const file = MANUAL_PDF_URL.replace(import.meta.env.BASE_URL, "");
+    expect(existsSync(resolve(process.cwd(), "public", file))).toBe(true);
   });
 
   it("muestra las cuatro pestanas, en orden, con el titulo de su archivo y su ruta", () => {

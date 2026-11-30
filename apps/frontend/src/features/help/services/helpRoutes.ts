@@ -27,3 +27,7 @@ export function resolveHelpRoute(param: string | undefined): HelpRoute {
   const section = parseHelpSection(param);
   return section ? { section } : { redirectTo: helpPath(HELP_DEFAULT_SECTION) };
 }
+
+// El PDF esta en public/: Vite lo sirve tal cual, sin hash, bajo la base de
+// la app. Por ahora existe solo en espanol (las traducciones son la tarea 7.5).
+export const MANUAL_PDF_URL = `${import.meta.env.BASE_URL}manual/manual-usuario-sse.pdf`;
