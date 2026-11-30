@@ -65,8 +65,8 @@ describe("HelpPage", () => {
 
   it("la ruta directa a una seccion muestra su contenido", () => {
     const html = renderAt("/help/historicos");
-    expect(html).toContain("Filtros de búsqueda");
-    expect(html).not.toContain("Acceso al sistema");
+    expect(html).toContain("Criterios de búsqueda");
+    expect(html).not.toContain("Cierre de sesión por inactividad");
   });
 
   it("muestra el glosario en dos columnas, un bloque por termino", () => {
@@ -75,7 +75,20 @@ describe("HelpPage", () => {
     const terms = [...html.matchAll(/<div class="help-term"><h2>([^<]*)<\/h2><p>/g)].map(
       ([, term]) => term,
     );
-    expect(terms).toEqual(["SERMO", "SCRAM", "RA-0", "Reactividad", "Período", "CIC / BF₃"]);
+    expect(terms).toEqual([
+      "SERMO",
+      "SCRAM",
+      "RA-0",
+      "Reactividad",
+      "pcm",
+      "Período",
+      "Barras de control",
+      "Moderador",
+      "CIC / BF₃",
+      "Operación",
+      "Muestra",
+      "Consigna",
+    ]);
   });
 
   it("las demas secciones no se agrupan como glosario", () => {
