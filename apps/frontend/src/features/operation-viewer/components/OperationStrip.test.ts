@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stripColumns } from "./OperationStrip";
+import { stripColumns } from "../services/operationStrip";
 
 describe("stripColumns", () => {
   it("una columna por casillero, mas ancha la de los casilleros wide", () => {

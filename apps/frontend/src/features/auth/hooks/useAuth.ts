@@ -1,1 +1,1 @@
-export { useAuthContext as useAuth } from "@/app/providers/AuthProvider";
+export { useAuthContext as useAuth } from "@/app/providers/authContext";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
 import type { ReactorView } from "@/store/reactorStateStore";
-import { describeSermo } from "./SermoIndicator";
+import { describeSermo } from "./sermoIndicatorModel";
 
 const VIEWS: ReactorView[] = ["operating", "stopped", "disconnected", "loading"];
 

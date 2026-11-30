@@ -247,6 +247,10 @@ export function useRealtimeSocket({
   useEffect(() => {
     if (operationId === null) return;
     const session = createRealtimeSession();
+    // La sesion no se puede reabrir despues de dispose(), asi que se crea en
+    // el efecto (en StrictMode el efecto corre dos veces y cada pasada necesita
+    // la suya) y se publica con setState. El render de mas es intencional.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrent({ operationId, session });
     session.start();
     return () => session.dispose();

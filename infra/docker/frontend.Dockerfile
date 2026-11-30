@@ -1,6 +1,6 @@
 # Imagen de desarrollo del frontend (Vite dev server). Falta imagen
 # multi-stage de produccion servida via nginx (ver infra/nginx/README.md).
-FROM node:20-alpine
+FROM node:24-alpine
 
 ENV NODE_ENV=development
 

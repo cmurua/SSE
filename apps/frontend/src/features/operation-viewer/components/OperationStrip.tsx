@@ -5,6 +5,7 @@
 // grilla de casilleros. Que casilleros van y su contenido lo arma cada
 // pantalla (en Tiempo Real, ver realtime/components/LiveOperationStrip.tsx).
 import type { CSSProperties, ReactNode } from "react";
+import { stripColumns } from "../services/operationStrip";
 
 export interface OperationTile {
   /** Identifica el casillero entre renders. */
@@ -20,12 +21,6 @@ export interface OperationTile {
 
 export interface OperationStripProps {
   tiles: OperationTile[];
-}
-
-/** Columnas de la grilla en escritorio: una por casillero, 1.4fr los anchos
- *  y 1fr el resto. */
-export function stripColumns(tiles: readonly Pick<OperationTile, "wide">[]): string {
-  return tiles.map((tile) => (tile.wide ? "1.4fr" : "1fr")).join(" ");
 }
 
 export function OperationStrip({ tiles }: OperationStripProps) {

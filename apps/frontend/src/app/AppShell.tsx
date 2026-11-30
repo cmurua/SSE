@@ -4,7 +4,7 @@
 // El indicador SERMO vive en su propio archivo (SermoIndicator.tsx).
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { useAuthContext } from "./providers/AuthProvider";
+import { useAuthContext } from "./providers/authContext";
 import { SermoIndicator } from "./SermoIndicator";
 import { IHelp, ILogOut } from "@/components/icons";
 

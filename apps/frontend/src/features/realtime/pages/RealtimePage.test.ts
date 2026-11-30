@@ -5,7 +5,7 @@ import {
   operationStartedAt,
   realtimeScreen,
   streamOperationId,
-} from "./RealtimePage";
+} from "../services/realtimePage";
 
 describe("realtimeScreen", () => {
   it("habilita el modulo solo con el reactor operando (RF04)", () => {
