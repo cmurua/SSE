@@ -11,6 +11,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IFilter, IPause, IPlay } from "@/components/icons";
 import { formatDuration } from "@/features/operation-viewer/services/instantValues";
+import { formatNumber } from "@/i18n/format";
 import { DualRange } from "./DualRange";
 import {
   formatMinutes,
@@ -59,7 +60,7 @@ export function AnalysisWindow({
   onSeek,
   onSpeedChange,
 }: AnalysisWindowProps) {
-  const { t, i18n } = useTranslation("common");
+  const { t, i18n } = useTranslation("historicals");
   const step = sliderStep(durationSeconds);
   const minutes = (seconds: number) => formatMinutes(seconds, i18n.language);
 
@@ -67,15 +68,16 @@ export function AnalysisWindow({
     <div className="card card-pad" data-testid="analysis-window">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 mb-3">
         <IFilter size={14} className="text-muted self-center" />
-        <div className="font-semibold text-[13px]">{t("historicals.detail.window.title")}</div>
-        <div className="text-[11px] text-muted">{t("historicals.detail.window.hint")}</div>
+        <div className="font-semibold text-[13px]">{t("detail.window.title")}</div>
+        <div className="text-[11px] text-muted">{t("detail.window.hint")}</div>
         <div className="ml-auto font-mono text-[11px] text-muted" data-testid="window-summary">
-          {t("historicals.detail.window.summary", {
+          {t("detail.window.summary", {
             from: minutes(win.start),
             to: minutes(win.end),
             width: minutes(win.end - win.start),
-            samples: windowSampleCount(win, durationSeconds, sampleCount).toLocaleString(
-              i18n.language === "en" ? "en-US" : "es-AR",
+            samples: formatNumber(
+              windowSampleCount(win, durationSeconds, sampleCount),
+              i18n.language,
             ),
           })}
         </div>
@@ -84,21 +86,21 @@ export function AnalysisWindow({
       <div className="grid grid-cols-12 gap-4 items-end">
         <MinutesField
           className="col-span-6 md:col-span-2"
-          label={t("historicals.detail.window.start")}
+          label={t("detail.window.start")}
           seconds={win.start}
           maxSeconds={win.end}
           onCommit={onStartChange}
         />
         <MinutesField
           className="col-span-6 md:col-span-2"
-          label={t("historicals.detail.window.end")}
+          label={t("detail.window.end")}
           seconds={win.end}
           maxSeconds={durationSeconds}
           onCommit={onEndChange}
         />
         <div className="col-span-12 md:col-span-8">
           <div className="label-text">
-            {t("historicals.detail.window.range")}
+            {t("detail.window.range")}
           </div>
           <DualRange
             min={0}
@@ -109,8 +111,8 @@ export function AnalysisWindow({
             cursor={cursor}
             onStartChange={onStartChange}
             onEndChange={onEndChange}
-            startLabel={t("historicals.detail.window.startHandle")}
-            endLabel={t("historicals.detail.window.endHandle")}
+            startLabel={t("detail.window.startHandle")}
+            endLabel={t("detail.window.endHandle")}
             valueText={clock}
           />
           <div className="flex justify-between mt-1 text-[10px] text-muted font-mono" aria-hidden="true">
@@ -125,19 +127,19 @@ export function AnalysisWindow({
         <button
           type="button"
           onClick={onTogglePlay}
-          aria-label={t(playing ? "historicals.detail.playback.pause" : "historicals.detail.playback.play")}
-          title={t(playing ? "historicals.detail.playback.pause" : "historicals.detail.playback.play")}
+          aria-label={t(playing ? "detail.playback.pause" : "detail.playback.play")}
+          title={t(playing ? "detail.playback.pause" : "detail.playback.play")}
           data-playing={playing}
           className="w-8 h-8 rounded-full bg-[var(--ink)] text-white flex items-center justify-center shrink-0"
         >
           {playing ? <IPause size={12} /> : <IPlay size={11} />}
         </button>
         <button type="button" onClick={onRestart} className="btn-ghost !py-1 !px-2.5 !text-[11px]">
-          {t("historicals.detail.playback.restart")}
+          {t("detail.playback.restart")}
         </button>
         <div
           role="group"
-          aria-label={t("historicals.detail.playback.speed")}
+          aria-label={t("detail.playback.speed")}
           className="flex items-center gap-1 bg-app rounded-full p-1"
         >
           {PLAYBACK_SPEEDS.map((option) => (
@@ -146,20 +148,20 @@ export function AnalysisWindow({
               type="button"
               onClick={() => onSpeedChange(option)}
               aria-pressed={speed === option}
-              title={option === 1 ? t("historicals.detail.playback.realTime") : undefined}
+              title={option === 1 ? t("detail.playback.realTime") : undefined}
               className={
                 "px-2.5 py-0.5 text-[11px] font-mono rounded-full font-medium " +
                 (speed === option ? "bg-surface shadow-sm" : "text-muted")
               }
             >
-              {t("historicals.detail.playback.speedOption", { speed: option })}
+              {t("detail.playback.speedOption", { speed: option })}
             </button>
           ))}
         </div>
         <input
           type="range"
           className="flex-1 min-w-[160px]"
-          aria-label={t("historicals.detail.playback.cursor")}
+          aria-label={t("detail.playback.cursor")}
           aria-valuetext={clock(cursor)}
           min={win.start}
           max={win.end}
@@ -178,7 +180,7 @@ export function AnalysisWindow({
           }}
         />
         <div className="font-mono text-[11px] text-muted whitespace-nowrap" data-testid="cursor-label">
-          {t("historicals.detail.playback.cursorAt")}{" "}
+          {t("detail.playback.cursorAt")}{" "}
           <span className="text-[var(--ink)]">{clock(cursor)}</span>
         </div>
       </div>

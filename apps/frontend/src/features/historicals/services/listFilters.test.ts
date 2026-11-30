@@ -4,6 +4,7 @@ import {
   MAX_QUERY_LENGTH,
   formatDuration,
   formatOperationStart,
+  formatSampleCount,
   hasActiveFilters,
   pageCount,
   pageRange,
@@ -140,14 +141,32 @@ describe("paginacion", () => {
 describe("formatos", () => {
   it("muestra el inicio en hora de Cordoba, igual que el filtro por dia del backend", () => {
     // 01:30 UTC del 10 = 22:30 del 9 en Cordoba: aparece al filtrar por el 9.
-    expect(formatOperationStart("2026-04-10T01:30:00Z")).toEqual({
-      day: "2026-04-09",
+    expect(formatOperationStart("2026-04-10T01:30:00Z", "es")).toEqual({
+      day: "09/04/2026",
       time: "22:30",
     });
-    expect(formatOperationStart("2026-04-10T12:05:00+00:00")).toEqual({
-      day: "2026-04-10",
+    expect(formatOperationStart("2026-04-10T12:05:00+00:00", "es")).toEqual({
+      day: "10/04/2026",
       time: "09:05",
     });
+  });
+
+  it("el dia sigue el formato del idioma y la hora queda en 24 h", () => {
+    expect(formatOperationStart("2026-04-10T01:30:00Z", "en")).toEqual({
+      day: "04/09/2026",
+      time: "22:30",
+    });
+    expect(formatOperationStart("2026-04-10T01:30:00Z", "pt")).toEqual({
+      day: "09/04/2026",
+      time: "22:30",
+    });
+    expect(formatOperationStart("no es una fecha", "es")).toEqual({ day: "—", time: "" });
+  });
+
+  it("la cantidad de muestras usa el separador de miles del idioma", () => {
+    expect(formatSampleCount(7500, "es")).toBe("7.500");
+    expect(formatSampleCount(7500, "en")).toBe("7,500");
+    expect(formatSampleCount(7500, "pt")).toBe("7.500");
   });
 
   it("formatea la duracion como el prototipo", () => {

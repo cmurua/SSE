@@ -39,7 +39,7 @@ export function LiveOperationStrip({
   lastSampleAt,
   receivedAt,
 }: LiveOperationStripProps) {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation("realtime");
   const now = useNow();
   const freshness = dataFreshness({ connection, hasSelection, receivedAt, now });
   const tone = FRESHNESS_TONE[freshness];
@@ -50,7 +50,7 @@ export function LiveOperationStrip({
   // estado.
   const staleFor =
     freshness === "stale" && receivedAt !== null
-      ? t("realtime.operation.freshness.staleFor", { seconds: Math.floor((now - receivedAt) / 1000) })
+      ? t("operation.freshness.staleFor", { seconds: Math.floor((now - receivedAt) / 1000) })
       : null;
 
   return (
@@ -58,7 +58,7 @@ export function LiveOperationStrip({
       tiles={[
         {
           key: "data",
-          label: t("realtime.operation.data"),
+          label: t("operation.data"),
           // Mas ancho porque "Desactualizados" no entra en un quinto.
           wide: true,
           value: (
@@ -66,7 +66,7 @@ export function LiveOperationStrip({
               <span className="flex items-center gap-2">
                 <span className={"w-2 h-2 rounded-full shrink-0 " + tone.dot + (tone.pulse ? " pulse-dot" : "")} />
                 <span className={tone.text} role="status">
-                  {t(`realtime.operation.freshness.${freshness}`)}
+                  {t(`operation.freshness.${freshness}`)}
                   {staleFor && <span className="sr-only"> ({staleFor})</span>}
                 </span>
               </span>
@@ -78,22 +78,22 @@ export function LiveOperationStrip({
             </>
           ),
         },
-        { key: "id", label: t("realtime.operation.id"), mono: true, value: operationId ?? "—" },
+        { key: "id", label: t("operation.id"), mono: true, value: operationId ?? "—" },
         {
           key: "start",
-          label: t("realtime.operation.start"),
+          label: t("operation.start"),
           mono: true,
           value: startedOk ? formatTime(started) : "—",
         },
         {
           key: "duration",
-          label: t("realtime.operation.duration"),
+          label: t("operation.duration"),
           mono: true,
           value: startedOk ? formatDuration(now - started) : "—",
         },
         {
           key: "lastUpdate",
-          label: t("realtime.operation.lastUpdate"),
+          label: t("operation.lastUpdate"),
           mono: true,
           value: lastSampleAt === null ? "—" : formatTime(lastSampleAt),
         },

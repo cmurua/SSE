@@ -51,7 +51,7 @@ describe("ControlBarsPanel: barras", () => {
     const html = render({ POSBC1: 58.24 });
 
     expect(html).toContain("58.2%");
-    expect(html).toContain("Posicion (%)");
+    expect(html).toContain("Posición (%)");
     expect(html).not.toMatch(/inserci/i);
   });
 
@@ -101,7 +101,7 @@ describe("ControlBarsPanel: tanque de moderador", () => {
     expect(tank(render({ NN1: 85 }))).toBe("low");
     expect(render({ NN1: 85 })).toContain("Bajo");
     expect(tank(render({ NN1: 50 }))).toBe("critical");
-    expect(render({ NN1: 50 })).toContain("Critico");
+    expect(render({ NN1: 50 })).toContain("Crítico");
   });
 
   it("sin dato el tanque va en gris y con guion", () => {

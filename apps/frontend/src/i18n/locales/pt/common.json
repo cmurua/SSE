@@ -1,0 +1,115 @@
+{
+  "appName": "SSE",
+  "appLong": "Sistema de Apoio ao Ensino",
+  "institution": "Universidad Nacional de Córdoba",
+  "faculty": "Facultad de Ciencias Exactas, Físicas y Naturales",
+  "nav": {
+    "home": "Início",
+    "realtime": "Tempo Real",
+    "historicals": "Históricos",
+    "help": "Ajuda",
+    "about": "Conheça o RA-0",
+    "logout": "Sair",
+    "welcome": "Bem-vindo"
+  },
+  "sermo": {
+    "label": "SERMO",
+    "on": "ON",
+    "off": "OFF",
+    "unknown": "--",
+    "status": {
+      "operating": "OPERAÇÃO",
+      "stopped": "PARADO",
+      "disconnected": "SEM CONEXÃO",
+      "connecting": "CONECTANDO"
+    },
+    "hint": {
+      "operating": "O reator está em modo OPERAÇÃO",
+      "stopped": "O reator está parado",
+      "serverLost": "Sem conexão com o servidor: não se sabe se o reator está operando",
+      "signalLost": "O servidor não recebe o sinal do reator: não se sabe se está operando",
+      "connecting": "Conectando ao servidor"
+    }
+  },
+  "viewer": {
+    "variables": {
+      "title": "Variáveis",
+      "hint": "Escolha até {{max}} para plotar ao mesmo tempo.",
+      "selected": "Selecionadas",
+      "none": "Nenhuma selecionada",
+      "remove": "Remover {{name}}",
+      "search": "Buscar variável...",
+      "loading": "Carregando o catálogo de variáveis...",
+      "loadError": "Não foi possível carregar o catálogo de variáveis.",
+      "retry": "Tentar novamente",
+      "noResults": "Nenhum resultado",
+      "setpoint": "referência",
+      "limitReached": "Já há {{max}} variáveis escolhidas. Remova uma para escolher outra."
+    },
+    "mode": {
+      "label": "Modo do gráfico",
+      "time": "Variável vs. tempo",
+      "xy": "Variável vs. variável",
+      "xyNeedsTwo": "Escolha 2 variáveis para ver uma em função da outra."
+    },
+    "controlBars": {
+      "title": "Núcleo do reator",
+      "subtitle": "barras · moderador",
+      "subtitleBars": "barras de controle",
+      "scale": "Posição (%)",
+      "moderator": {
+        "title": "Nível do moderador",
+        "description": "Cobertura do moderador líquido sobre o núcleo.",
+        "status": {
+          "nominal": "Nominal",
+          "low": "Baixo",
+          "critical": "Crítico"
+        }
+      }
+    },
+    "instant": {
+      "value": "Valor instantâneo",
+      "noData": "Sem dado na última amostra: exibindo o anterior.",
+      "min": "Mín",
+      "mean": "Méd",
+      "max": "Máx"
+    },
+    "export": {
+      "png": "Exportar PNG",
+      "csv": "Exportar tabela",
+      "working": "Exportando...",
+      "pngHint": "Baixa uma imagem do gráfico, com a operação, as variáveis e a janela.",
+      "pngUnavailable": "Não há gráfico para exportar.",
+      "csvHint": "Baixa um CSV da janela escolhida, com todas as amostras.",
+      "errors": {
+        "png": "Não foi possível exportar o gráfico.",
+        "csv": "Não foi possível baixar a tabela."
+      },
+      "image": {
+        "title": "Operação {{id}} · {{name}}",
+        "titleLive": "Operação {{id}} · Tempo Real",
+        "historicalWindow": "{{variables}} · janela {{from}}–{{to}} min · t = {{cursor}} min",
+        "liveWindow": "{{variables}} · últimos {{minutes}} min, até as {{until}}"
+      }
+    }
+  },
+  "chart": {
+    "empty": {
+      "title": "Selecione uma variável",
+      "lead": "Até 2 variáveis ao mesmo tempo."
+    },
+    "waiting": "Aguardando dados...",
+    "timeAxis": "Hora",
+    "axisLeft": "eixo esq.",
+    "axisRight": "eixo dir.",
+    "ariaTime": "Gráfico de {{names}} em função do tempo",
+    "xyNeedsTwo": "Escolha 2 variáveis para ver uma em função da outra.",
+    "axisX": "eixo X",
+    "axisY": "eixo Y",
+    "ariaXY": "Gráfico de {{y}} em função de {{x}}"
+  },
+  "footer": {
+    "version": "SSE-330 v1.0.0",
+    "readOnly": "RA-0 · Sistema somente leitura"
+  }
+}

@@ -2,6 +2,7 @@
 // "Volver al listado", que pantalla mostrar segun la respuesta del backend y
 // que variables pedir. Separada de la pagina para probarla sin renderizar.
 import { panelVariableIds } from "@/features/operation-viewer/services/controlBars";
+import { formatNumber } from "@/i18n/format";
 import { ApiError } from "@/services/api/httpClient";
 import type { ReactorVariable } from "@/types/reactor";
 import { MAX_SAMPLE_VARIABLES } from "./historicalsApi";
@@ -54,7 +55,5 @@ export function samplesVariableIds(
 /** Largo de los intervalos de la reduccion, con un decimal como mucho:
  *  "5,4" en es y "5.4" en en. */
 export function formatBucketSeconds(seconds: number, language: string): string {
-  return new Intl.NumberFormat(language === "en" ? "en-US" : "es-AR", {
-    maximumFractionDigits: 1,
-  }).format(seconds);
+  return formatNumber(seconds, language, { maximumFractionDigits: 1 });
 }

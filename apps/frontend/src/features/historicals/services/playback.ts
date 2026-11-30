@@ -9,6 +9,7 @@
 // una operacion de 10 s no tendria ventana posible.
 import type { ChartPoint } from "@/components/charts/types";
 import { parseTimestamp } from "@/features/operation-viewer/services/samples";
+import { formatNumber } from "@/i18n/format";
 import type { OperationDetail } from "@/types/operation";
 
 /** Velocidades de reproduccion: cuantos segundos de operacion pasan por
@@ -236,9 +237,7 @@ export function windowSampleCount(
 /** Segundos a minutos con hasta `digits` decimales, en el idioma de la
  *  pantalla: "2,5" en es, "2.5" en en. */
 export function formatMinutes(seconds: number, language: string, digits = 1): string {
-  return new Intl.NumberFormat(language === "en" ? "en-US" : "es-AR", {
-    maximumFractionDigits: digits,
-  }).format(seconds / 60);
+  return formatNumber(seconds / 60, language, { maximumFractionDigits: digits });
 }
 
 /** Valor de los campos Inicio y Fin: minutos con hasta 2 decimales y punto,

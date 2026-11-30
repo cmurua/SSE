@@ -1,0 +1,89 @@
+{
+  "list": {
+    "title": "Lista de operações",
+    "filters": {
+      "title": "Critérios de busca",
+      "from": "De",
+      "to": "Até",
+      "q": "ID ou nome",
+      "qPlaceholder": "OP-... ou nome",
+      "apply": "Aplicar filtros",
+      "clear": "Limpar",
+      "rangeError": "\"De\" não pode ser posterior a \"Até\"."
+    },
+    "showing": "Mostrando <n>{{first}}-{{last}}</n> de <n>{{total}}</n> operações.",
+    "showingNone": "Não há operações para mostrar.",
+    "searching": "Buscando operações...",
+    "columns": {
+      "id": "ID",
+      "operation": "Operação",
+      "date": "Data",
+      "operator": "Operador",
+      "samples": "Amostras"
+    },
+    "open": "Ir para a operação",
+    "openAria": "Ir para a operação {{id}}",
+    "empty": "Nenhuma operação corresponde aos filtros.",
+    "emptyNoData": "Ainda não há operações registradas.",
+    "clearFilters": "Limpar filtros",
+    "loading": "Carregando operações...",
+    "error": "Não foi possível carregar a lista de operações.",
+    "retry": "Tentar novamente",
+    "updating": "Atualizando...",
+    "page": "Página {{page}} de {{pages}}",
+    "pagination": "Paginação",
+    "previous": "Página anterior",
+    "next": "Próxima página",
+    "goToPage": "Ir para a página {{page}}"
+  },
+  "detail": {
+    "title": "Operação {{id}}",
+    "titleWithDate": "Operação {{id}} · {{date}}",
+    "back": "Voltar à lista",
+    "tiles": {
+      "name": "Operação",
+      "operator": "Operador",
+      "duration": "Duração",
+      "samples": "Amostras",
+      "notes": "Notas"
+    },
+    "loading": "Carregando a operação...",
+    "notFound": {
+      "title": "A operação não existe",
+      "lead": "Verifique o link. Uma operação ainda em andamento também não aparece aqui até terminar."
+    },
+    "error": "Não foi possível carregar a operação.",
+    "retry": "Tentar novamente",
+    "series": {
+      "loading": "Carregando as séries...",
+      "updating": "Atualizando...",
+      "error": "Não foi possível carregar as séries da operação.",
+      "empty": "A operação não tem dados das variáveis escolhidas."
+    },
+    "stats": "Mín, média e máx de toda a operação",
+    "statsDownsampled": "Mín, média e máx de toda a operação, sobre médias de {{seconds}} s",
+    "chartTitle": "{{mode}} · t = {{cursor}} / {{end}} min",
+    "statsWindow": "Mín, média e máx da janela",
+    "statsWindowDownsampled": "Mín, média e máx da janela, sobre médias de {{seconds}} s",
+    "window": {
+      "title": "Janela de análise",
+      "hint": "Configure os limites; o gráfico é desenhado como um vídeo do início até o cursor.",
+      "summary": "janela {{from}}–{{to}} min ({{width}} min · {{samples}} amostras)",
+      "start": "Início (min)",
+      "end": "Fim (min)",
+      "range": "Intervalo",
+      "startHandle": "Início da janela",
+      "endHandle": "Fim da janela"
+    },
+    "playback": {
+      "play": "Reproduzir",
+      "pause": "Pausar",
+      "restart": "Reiniciar",
+      "speed": "Velocidade de reprodução",
+      "speedOption": "{{speed}}×",
+      "realTime": "Tempo real: 1 s de operação por segundo",
+      "cursor": "Cursor da reprodução",
+      "cursorAt": "cursor ="
+    }
+  }
+}

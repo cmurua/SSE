@@ -36,3 +36,8 @@ Suggestions no se porto: el modulo de sugerencias quedo fuera de alcance. Ver `s
 El texto de la pantalla de Ayuda vive en Markdown en `src/content/help/` (un
 archivo por seccion y por idioma). Convencion en
 `docs/manual-usuario/README.md`.
+
+Los textos de la interfaz estan en `src/i18n/locales/<idioma>/<namespace>.json`
+(es, en y pt). Una clave nueva va en los tres idiomas: `src/i18n/locales.test.ts`
+falla si falta en alguno. Fechas y numeros se formatean con `src/i18n/format.ts`,
+nunca con un locale fijo. Ver ADR 0008.

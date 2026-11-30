@@ -100,7 +100,7 @@ export function OperationDetailView({
   operation,
   onRetry,
 }: OperationDetailViewProps) {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation("historicals");
 
   return (
     <div className="space-y-5">
@@ -111,25 +111,25 @@ export function OperationDetailView({
       )}
       {screen === "loading" && (
         <Notice state="loading">
-          <span role="status">{t("historicals.detail.loading")}</span>
+          <span role="status">{t("detail.loading")}</span>
         </Notice>
       )}
       {screen === "notFound" && (
         <Notice state="notFound" alert>
           <div className="text-[16px] font-semibold text-[var(--ink)]">
-            {t("historicals.detail.notFound.title")}
+            {t("detail.notFound.title")}
           </div>
-          <div className="mt-1">{t("historicals.detail.notFound.lead")}</div>
+          <div className="mt-1">{t("detail.notFound.lead")}</div>
           <Link to={backHref} className="btn-dark inline-block mt-4">
-            {t("historicals.detail.back")}
+            {t("detail.back")}
           </Link>
         </Notice>
       )}
       {screen === "error" && (
         <Notice state="error" alert>
-          {t("historicals.detail.error")}
+          {t("detail.error")}
           <button type="button" className="btn-ghost mt-3 block mx-auto" onClick={onRetry}>
-            {t("historicals.detail.retry")}
+            {t("detail.retry")}
           </button>
         </Notice>
       )}
@@ -148,11 +148,11 @@ function DetailHeader({
   operation: OperationDetail | undefined;
   backHref: string;
 }) {
-  const { t } = useTranslation("common");
-  let title = t("historicals.detail.title", { id: operationId });
+  const { t, i18n } = useTranslation("historicals");
+  let title = t("detail.title", { id: operationId });
   if (operation) {
-    const start = formatOperationStart(operation.started_at);
-    title = t("historicals.detail.titleWithDate", {
+    const start = formatOperationStart(operation.started_at, i18n.language);
+    title = t("detail.titleWithDate", {
       id: operation.id,
       date: `${start.day} ${start.time}`.trim(),
     });
@@ -161,7 +161,7 @@ function DetailHeader({
   return (
     <div className="flex flex-wrap items-center gap-3">
       <Link to={backHref} className="btn-ghost flex items-center gap-1.5">
-        <IChevronL size={12} /> {t("historicals.detail.back")}
+        <IChevronL size={12} /> {t("detail.back")}
       </Link>
       <div className="banner flex-1 min-w-0">{title}</div>
     </div>
@@ -170,32 +170,32 @@ function DetailHeader({
 
 /** Operacion, operador, duracion, muestras y notas, con la franja del visor. */
 function OperationSummaryStrip({ operation }: { operation: OperationDetail }) {
-  const { t, i18n } = useTranslation("common");
+  const { t, i18n } = useTranslation("historicals");
   return (
     <OperationStrip
       tiles={[
         {
           key: "name",
-          label: t("historicals.detail.tiles.name"),
+          label: t("detail.tiles.name"),
           wide: true,
           value: <span title={operation.name}>{operation.name}</span>,
         },
-        { key: "operator", label: t("historicals.detail.tiles.operator"), value: operation.operator },
+        { key: "operator", label: t("detail.tiles.operator"), value: operation.operator },
         {
           key: "duration",
-          label: t("historicals.detail.tiles.duration"),
+          label: t("detail.tiles.duration"),
           mono: true,
           value: formatDuration(operation.duration_minutes),
         },
         {
           key: "samples",
-          label: t("historicals.detail.tiles.samples"),
+          label: t("detail.tiles.samples"),
           mono: true,
           value: formatSampleCount(operation.sample_count, i18n.language),
         },
         {
           key: "notes",
-          label: t("historicals.detail.tiles.notes"),
+          label: t("detail.tiles.notes"),
           wide: true,
           value: operation.notes ? <span title={operation.notes}>{operation.notes}</span> : "—",
         },
@@ -207,7 +207,7 @@ function OperationSummaryStrip({ operation }: { operation: OperationDetail }) {
 /** El visor: mismo armado que RealtimeAvailable, con datos de REST, mas la
  *  ventana de analisis y la reproduccion. */
 function OperationViewer({ operation }: { operation: OperationDetail }) {
-  const { t, i18n } = useTranslation("common");
+  const { t, i18n } = useTranslation(["historicals", "common"]);
   const catalog = useVariableCatalog();
   const [selection, setSelection] = useState<string[]>(() => [...DEFAULT_SELECTION]);
   const [preferredMode, setPreferredMode] = useState<ChartMode>("time");
@@ -272,10 +272,10 @@ function OperationViewer({ operation }: { operation: OperationDetail }) {
   const whole = isFullWindow(win, durationSeconds);
   const statsCaption =
     samples.data?.downsampled && samples.data.bucketSeconds !== null
-      ? t(whole ? "historicals.detail.statsDownsampled" : "historicals.detail.statsWindowDownsampled", {
+      ? t(whole ? "detail.statsDownsampled" : "detail.statsWindowDownsampled", {
           seconds: formatBucketSeconds(samples.data.bucketSeconds, i18n.language),
         })
-      : t(whole ? "historicals.detail.stats" : "historicals.detail.statsWindow");
+      : t(whole ? "detail.stats" : "detail.statsWindow");
 
   const noData =
     samples.isSuccess &&
@@ -292,8 +292,8 @@ function OperationViewer({ operation }: { operation: OperationDetail }) {
     exportChartImage({
       chart: chartRef.current,
       image: {
-        title: t("viewer.export.image.title", { id: operation.id, name: operation.name }),
-        subtitle: t("viewer.export.image.historicalWindow", {
+        title: t("common:viewer.export.image.title", { id: operation.id, name: operation.name }),
+        subtitle: t("common:viewer.export.image.historicalWindow", {
           variables: chartVariableIds.join(", "),
           from: formatMinutes(win.start, i18n.language),
           to: formatMinutes(win.end, i18n.language),
@@ -372,13 +372,13 @@ function OperationViewer({ operation }: { operation: OperationDetail }) {
           </div>
           {seriesFailed ? (
             <Notice state="seriesError" alert>
-              {t("historicals.detail.series.error")}
+              {t("detail.series.error")}
               <button
                 type="button"
                 className="btn-ghost mt-3 block mx-auto"
                 onClick={() => void samples.refetch()}
               >
-                {t("historicals.detail.retry")}
+                {t("detail.retry")}
               </button>
             </Notice>
           ) : (
@@ -387,8 +387,8 @@ function OperationViewer({ operation }: { operation: OperationDetail }) {
               variables={chartVariables}
               data={shownSeries}
               mode={mode}
-              title={t("historicals.detail.chartTitle", {
-                mode: t(`viewer.mode.${mode}`),
+              title={t("detail.chartTitle", {
+                mode: t(`common:viewer.mode.${mode}`),
                 cursor: formatMinutes(playback.cursor, i18n.language),
                 end: formatMinutes(win.end, i18n.language),
               })}
@@ -437,11 +437,11 @@ function SeriesStatus({
   updating: boolean;
   noData: boolean;
 }) {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation("historicals");
   let text: string | null = null;
-  if (loading) text = t("historicals.detail.series.loading");
-  else if (updating) text = t("historicals.detail.series.updating");
-  else if (noData) text = t("historicals.detail.series.empty");
+  if (loading) text = t("detail.series.loading");
+  else if (updating) text = t("detail.series.updating");
+  else if (noData) text = t("detail.series.empty");
   if (text === null) return null;
   return (
     <span role="status" className="text-[12px] text-muted flex items-center gap-1.5">

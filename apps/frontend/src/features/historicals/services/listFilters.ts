@@ -6,6 +6,7 @@
 // La URL es la fuente de verdad de los filtros y la pagina
 // (`/historicals?from=&to=&q=&page=`): asi el boton Atras y "Volver al
 // listado" los conservan, y un link compartido abre el mismo listado.
+import { formatDate, formatNumber, formatTimeOfDay } from "@/i18n/format";
 import type { OperationListParams } from "./historicalsApi";
 
 /** Igual que `q` en OperationSearchParams (max_length del backend). */
@@ -154,34 +155,17 @@ export function pageToRedirect(requested: number, total: number, pageSize: numbe
   return pages > 0 && requested > pages ? pages : null;
 }
 
-const DAY_FORMAT = new Intl.DateTimeFormat("en-CA", {
-  timeZone: OPERATION_TIME_ZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-const TIME_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  timeZone: OPERATION_TIME_ZONE,
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-function part(parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes): string {
-  return parts.find((p) => p.type === type)?.value ?? "";
-}
-
-/** Inicio de la operacion en hora de Cordoba: dia AAAA-MM-DD (el formato del
- *  prototipo y de los filtros) y hora HH:MM. */
-export function formatOperationStart(iso: string): { day: string; time: string } {
+/** Inicio de la operacion en hora de Cordoba: el dia en el formato del idioma
+ *  (09/04/2026 en es y pt, 04/09/2026 en en) y la hora en 24 h. */
+export function formatOperationStart(
+  iso: string,
+  language: string,
+): { day: string; time: string } {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return { day: "—", time: "" };
-  const day = DAY_FORMAT.formatToParts(date);
-  const time = TIME_FORMAT.formatToParts(date);
   return {
-    day: `${part(day, "year")}-${part(day, "month")}-${part(day, "day")}`,
-    time: `${part(time, "hour")}:${part(time, "minute")}`,
+    day: formatDate(date, language, OPERATION_TIME_ZONE),
+    time: formatTimeOfDay(date, language, OPERATION_TIME_ZONE),
   };
 }
 
@@ -195,7 +179,7 @@ export function formatDuration(minutes: number | null): string {
 
 /** Cantidad de muestras con separador de miles: "7.500" en es, "7,500" en en. */
 export function formatSampleCount(count: number, language: string): string {
-  return new Intl.NumberFormat(language === "en" ? "en-US" : "es-AR").format(count);
+  return formatNumber(count, language);
 }
 
 /** Que muestra la tabla: el error, las filas o el estado cargando. */

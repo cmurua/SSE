@@ -74,7 +74,7 @@ describe("PlaceholderChartAdapter", () => {
       data: { POTM4: points([5, 5.1, 5.2]), REACTM4: points([0, 10, 20]) },
       mode: "xy",
     });
-    expect(html).toContain('aria-label="Grafico de Reactividad en funcion de Potencia"');
+    expect(html).toContain('aria-label="Gráfico de Reactividad en función de Potencia"');
     expect(html.match(/class="chart-trajectory"/g)).toHaveLength(1);
     expect(html.match(/class="chart-current"/g)).toHaveLength(1);
     expect(html).toContain("Potencia [W]");

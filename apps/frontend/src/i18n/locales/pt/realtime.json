@@ -1,0 +1,35 @@
+{
+  "title": "Operação em Tempo Real",
+  "unavailable": {
+    "title": "Tempo Real não disponível",
+    "goHistoricals": "Ir para Históricos"
+  },
+  "unknown": {
+    "title": "Não é possível confirmar o estado do reator",
+    "serverLost": "A conexão com o servidor foi perdida. Tentando novamente automaticamente.",
+    "signalLost": "O servidor não está recebendo o sinal do reator. A tela se atualiza sozinha quando ele voltar."
+  },
+  "loading": "Consultando o estado do reator...",
+  "subscribeErrors": {
+    "invalid_message": "O servidor rejeitou o pedido de variáveis. A seleção anterior continua sendo exibida.",
+    "unknown_variable": "Alguma das variáveis escolhidas não existe no servidor. A seleção anterior continua sendo exibida.",
+    "too_many_variables": "O servidor aceita até 2 variáveis ao mesmo tempo. A seleção anterior continua sendo exibida.",
+    "generic": "O servidor não conseguiu trocar as variáveis. A seleção anterior continua sendo exibida."
+  },
+  "operation": {
+    "data": "Dados",
+    "id": "Operação",
+    "start": "Início",
+    "duration": "Duração",
+    "lastUpdate": "Última amostra",
+    "freshness": {
+      "live": "Ao vivo",
+      "stale": "Desatualizados",
+      "connecting": "Conectando...",
+      "waiting": "Aguardando dados...",
+      "idle": "Sem variáveis",
+      "staleFor": "há {{seconds}} s sem amostras"
+    }
+  },
+  "statsWindow": "Mín, média e máx dos últimos 5 minutos"
+}

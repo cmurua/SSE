@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
+import { LANGUAGES } from "@/i18n/languages";
 
 // Claves que usan los componentes del visor. Si se agrega una, sumarla aca.
 const KEYS = [
@@ -27,7 +28,7 @@ const KEYS = [
 ];
 
 describe("traducciones del visor de operacion", () => {
-  it.each(["es", "en"])("todas las claves tienen traduccion en %s", (lng) => {
+  it.each(LANGUAGES)("todas las claves tienen traduccion en %s", (lng) => {
     for (const key of KEYS) {
       expect(i18n.exists(key, { lng, ns: "common", fallbackLng: false }), key).toBe(true);
     }
