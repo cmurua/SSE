@@ -26,6 +26,6 @@ def import_models() -> None:
 
     prefix = f"{app.domains.__name__}."
     for module in pkgutil.iter_modules(app.domains.__path__, prefix):
-        # Varios dominios (help, exports, realtime) no persisten nada todavia.
+        # Varios dominios (exports, realtime) no persisten nada todavia.
         if module.ispkg and find_spec(f"{module.name}.models") is not None:
             import_module(f"{module.name}.models")

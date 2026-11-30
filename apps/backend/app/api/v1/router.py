@@ -24,7 +24,6 @@ from fastapi import APIRouter
 
 from app.domains.auth.router import router as auth_router
 from app.domains.exports.router import router as exports_router
-from app.domains.help.router import router as help_router
 from app.domains.historicals.router import router as historicals_router
 from app.domains.reactor_data.router import router as reactor_data_router
 from app.domains.reactor_state.router import router as reactor_state_router
@@ -37,4 +36,3 @@ api_router.include_router(reactor_state_router, prefix="/reactor-state", tags=["
 api_router.include_router(realtime_router, prefix="/realtime", tags=["realtime"])
 api_router.include_router(historicals_router, prefix="/historicals", tags=["historicals"])
 api_router.include_router(exports_router, prefix="/exports", tags=["exports"])
-api_router.include_router(help_router, prefix="/help", tags=["help"])
