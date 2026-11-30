@@ -4,30 +4,60 @@
     "kicker": "Sobre o reator",
     "heading": "Reator Nuclear de Pesquisa RA-0",
     "reactor": "O RA-0 é o reator nuclear de pesquisa da Universidad Nacional de Córdoba, na Facultad de Ciencias Exactas, Físicas y Naturales. É utilizado na formação de estudantes de graduação e pós-graduação e em aulas práticas e experimentos.",
+    "core": "É um conjunto crítico que opera a uma potência da ordem de 1 W, tão baixa que o núcleo não precisa de refrigeração. O combustível fica disposto em forma de coroa circular entre dois tanques concêntricos de alumínio cheios de água, que atua como moderador, e é cercado por um refletor de grafite.",
     "system": "Este sistema (SSE) oferece aos estudantes uma visão ao vivo e um arquivo histórico das variáveis operacionais do reator durante aulas práticas e experimentos, sem permitir nenhum tipo de controle sobre a planta."
+  },
+  "mission": {
+    "title": "Missão",
+    "text": "Operação do Reator Nuclear RA-0, capacitação, pesquisa e desenvolvimentos eletrônicos. Cursos de formação e pós-graduação, e vínculo com instituições públicas e privadas, nacionais e estrangeiras."
   },
   "facts": {
     "title": "Ficha técnica",
     "pending": "A confirmar",
-    "pendingNote": "Os dados técnicos serão publicados quando forem validados pela equipe do RA-0.",
+    "pendingNote": "Os dados «A confirmar» serão publicados quando forem confirmados pela equipe do RA-0.",
     "items": {
       "type": {
-        "label": "Tipo"
+        "label": "Tipo",
+        "value": "Conjunto crítico do tipo tanque"
       },
       "power": {
-        "label": "Potência nominal"
+        "label": "Potência",
+        "value": "1 W (até 10 W em transitórios)"
+      },
+      "thermalFlux": {
+        "label": "Fluxo de nêutrons térmicos",
+        "value": "10⁷ n/(cm²·s)"
+      },
+      "core": {
+        "label": "Núcleo",
+        "value": "Coroa circular, 70 L de volume ativo"
       },
       "fuel": {
-        "label": "Combustível"
+        "label": "Combustível",
+        "value": "Barras de UO₂ enriquecido a 20 % em U-235, com revestimento de alumínio"
       },
       "moderator": {
-        "label": "Moderador"
+        "label": "Moderador",
+        "value": "Água leve desmineralizada"
       },
       "coolant": {
-        "label": "Refrigerante"
+        "label": "Refrigeração",
+        "value": "Não requer: o calor passa ao moderador por convecção natural"
+      },
+      "reflector": {
+        "label": "Refletor",
+        "value": "Grafite, com tampa de parafina"
+      },
+      "controlRods": {
+        "label": "Barras de controle",
+        "value": "4, de cádmio com revestimento de aço inoxidável"
+      },
+      "shutdown": {
+        "label": "Sistemas de desligamento",
+        "value": "2: queda das barras e esvaziamento do moderador"
       },
       "firstCriticality": {
-        "label": "Primeira criticidade"
+        "label": "Primeira criticalidade"
       },
       "location": {
         "label": "Localização",
@@ -39,8 +69,38 @@
       }
     }
   },
-  "teaching": {
-    "title": "Linhas de uso didático",
-    "pending": "Serão publicadas quando forem validadas pela equipe do RA-0."
+  "workLines": {
+    "title": "Linhas de trabalho",
+    "items": {
+      "instrumentation": "Desenvolvimento da nova instrumentação do reator.",
+      "ictProject": "Projeto de pesquisa aprovado pela SECyT: aplicação de novas áreas das tecnologias da informação e da comunicação à formação de recursos humanos em temas nucleares.",
+      "environmental": "Supervisão ambiental, na parte radiológica, da Central Nuclear Embalse.",
+      "safetyReviews": "Colaboração com outros reatores na revisão integral de segurança.",
+      "licensing": "Capacitação de profissionais que precisam de licenças individuais concedidas pela Autoridade Regulatória Nuclear (ARN).",
+      "safeguards": "Desenvolvimento de software de salvaguardas do combustível nuclear para a ARN."
+    }
+  },
+  "services": {
+    "title": "Serviços a terceiros",
+    "items": {
+      "training": "Capacitação para centrais nucleares, DIOXITEK SA, YPF, serviços de medicina nuclear e pessoal de reatores nucleares.",
+      "environmental": "Supervisão ambiental da Central Nuclear Embalse.",
+      "software": "Desenvolvimento de software para a ARN.",
+      "ra4": "Assistência na revisão integral de segurança do Reator Nuclear RA-4, em Rosario.",
+      "theses": "Orientação de teses, trabalhos de conclusão e estágios profissionais supervisionados.",
+      "technicalSchools": "Trabalhos com as escolas técnicas Roca e Villada."
+    }
+  },
+  "equipment": {
+    "title": "Equipamentos",
+    "text": "Reator nuclear, monitores de área, detectores de radiações ionizantes e analisadores multicanal."
+  },
+  "sources": {
+    "title": "Fontes",
+    "items": {
+      "safetyReport": "Relatório de Segurança do RA-0 (RA0.GE.MAN.1), Capítulo 5 «O Reator», Rev. 4, 2023: ficha técnica e descrição do núcleo.",
+      "fcefyn": "FCEFyN – UNC, Laboratório Reator Nuclear: missão, linhas de trabalho, serviços e equipamentos.",
+      "iaea": "AIEA, Research Reactor Database, ficha do RA-0 (AR0003): tipo, potência e fluxo, que coincidem com o Relatório de Segurança."
+    }
   }
 }
