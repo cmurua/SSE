@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
+import { LANGUAGES } from "@/i18n/languages";
 import {
   liveExportWindow,
   operationStartedAt,
@@ -37,53 +38,54 @@ describe("realtimeScreen", () => {
     );
   });
 
-  // Claves que usa la pagina. Si se agrega una, sumarla aca. Las de los
-  // componentes compartidos (viewer.*) se prueban en operation-viewer.
+  // Claves que usa la pagina, con su namespace. Si se agrega una, sumarla
+  // aca. Las de los componentes compartidos (viewer.*) se prueban en
+  // operation-viewer.
   const KEYS = [
-    "realtime.title",
-    "realtime.unavailable.title",
-    "realtime.unavailable.goHistoricals",
-    "realtime.unknown.title",
-    "realtime.unknown.serverLost",
-    "realtime.unknown.signalLost",
-    "realtime.loading",
-    "realtime.subscribeErrors.invalid_message",
-    "realtime.subscribeErrors.unknown_variable",
-    "realtime.subscribeErrors.too_many_variables",
-    "realtime.subscribeErrors.generic",
-    "realtime.operation.data",
-    "realtime.operation.id",
-    "realtime.operation.start",
-    "realtime.operation.duration",
-    "realtime.operation.lastUpdate",
-    "realtime.operation.freshness.live",
-    "realtime.operation.freshness.stale",
-    "realtime.operation.freshness.staleFor",
-    "realtime.operation.freshness.connecting",
-    "realtime.operation.freshness.waiting",
-    "realtime.operation.freshness.idle",
-    "realtime.statsWindow",
-    "chart.empty.title",
-    "chart.empty.lead",
-    "chart.waiting",
-    "chart.xyNeedsTwo",
-    "chart.axisX",
-    "chart.axisY",
-    "chart.ariaXY",
-    "chart.timeAxis",
-    "chart.axisLeft",
-    "chart.axisRight",
-    "chart.ariaTime",
-    "sermo.label",
-    "sermo.on",
-    "sermo.off",
-    "sermo.unknown",
-    "sermo.status.stopped",
+    "realtime:title",
+    "realtime:unavailable.title",
+    "realtime:unavailable.goHistoricals",
+    "realtime:unknown.title",
+    "realtime:unknown.serverLost",
+    "realtime:unknown.signalLost",
+    "realtime:loading",
+    "realtime:subscribeErrors.invalid_message",
+    "realtime:subscribeErrors.unknown_variable",
+    "realtime:subscribeErrors.too_many_variables",
+    "realtime:subscribeErrors.generic",
+    "realtime:operation.data",
+    "realtime:operation.id",
+    "realtime:operation.start",
+    "realtime:operation.duration",
+    "realtime:operation.lastUpdate",
+    "realtime:operation.freshness.live",
+    "realtime:operation.freshness.stale",
+    "realtime:operation.freshness.staleFor",
+    "realtime:operation.freshness.connecting",
+    "realtime:operation.freshness.waiting",
+    "realtime:operation.freshness.idle",
+    "realtime:statsWindow",
+    "common:chart.empty.title",
+    "common:chart.empty.lead",
+    "common:chart.waiting",
+    "common:chart.xyNeedsTwo",
+    "common:chart.axisX",
+    "common:chart.axisY",
+    "common:chart.ariaXY",
+    "common:chart.timeAxis",
+    "common:chart.axisLeft",
+    "common:chart.axisRight",
+    "common:chart.ariaTime",
+    "common:sermo.label",
+    "common:sermo.on",
+    "common:sermo.off",
+    "common:sermo.unknown",
+    "common:sermo.status.stopped",
   ];
 
-  it.each(["es", "en"])("todas las claves tienen traduccion en %s", (lng) => {
+  it.each(LANGUAGES)("todas las claves tienen traduccion en %s", (lng) => {
     for (const key of KEYS) {
-      expect(i18n.exists(key, { lng, ns: "common", fallbackLng: false }), key).toBe(true);
+      expect(i18n.exists(key, { lng, fallbackLng: false }), key).toBe(true);
     }
   });
 });

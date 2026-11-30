@@ -22,7 +22,7 @@ const tabClass = ({ isActive }: { isActive: boolean }) =>
     : "border-transparent text-muted hover:text-[var(--ink)]");
 
 export function HelpPage() {
-  const { t, i18n } = useTranslation("common");
+  const { t, i18n } = useTranslation("help");
   const route = resolveHelpRoute(useParams().section);
 
   // Sin seccion (/help) o con una que no existe: a la Introduccion.
@@ -33,10 +33,10 @@ export function HelpPage() {
 
   return (
     <div className="space-y-5">
-      <div className="banner">{t("help.title")}</div>
+      <div className="banner">{t("title")}</div>
 
       <div className="card overflow-hidden">
-        <nav aria-label={t("help.sections")} className="grid grid-cols-4 border-b border-line">
+        <nav aria-label={t("sections")} className="grid grid-cols-4 border-b border-line">
           {HELP_SECTIONS.map((id) => {
             const tab = getHelpSection(id, i18n.language);
             return (

@@ -41,7 +41,7 @@ describe("ExportButtons", () => {
   it("sin grafico dibujado el PNG queda deshabilitado y lo explica", () => {
     const html = render({ pngAvailable: false });
     expect(isDisabled(button(html, "png"))).toBe(true);
-    expect(button(html, "png")).toContain('title="No hay grafico para exportar."');
+    expect(button(html, "png")).toContain('title="No hay gráfico para exportar."');
     // La tabla no depende del grafico.
     expect(isDisabled(button(html, "csv"))).toBe(false);
   });
@@ -55,7 +55,7 @@ describe("ExportButtons", () => {
   });
 
   it.each([
-    ["png", "No se pudo exportar el grafico."],
+    ["png", "No se pudo exportar el gráfico."],
     ["csv", "No se pudo descargar la tabla."],
   ] as const)("avisa si fallo la exportacion %s", (failed, message) => {
     expect(render({ failed })).toContain(`role="alert" class="text-[12px] text-bad">${message}</span>`);

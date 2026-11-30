@@ -1,0 +1,35 @@
+{
+  "title": "Real-time operation",
+  "unavailable": {
+    "title": "Real Time not available",
+    "goHistoricals": "Go to History"
+  },
+  "unknown": {
+    "title": "The reactor state cannot be confirmed",
+    "serverLost": "The connection to the server was lost. Retrying automatically.",
+    "signalLost": "The server is not receiving the reactor signal. This screen updates on its own when it returns."
+  },
+  "loading": "Checking the reactor state...",
+  "subscribeErrors": {
+    "invalid_message": "The server rejected the variable request. The previous selection is still shown.",
+    "unknown_variable": "One of the selected variables does not exist on the server. The previous selection is still shown.",
+    "too_many_variables": "The server allows up to 2 variables at once. The previous selection is still shown.",
+    "generic": "The server could not change the variables. The previous selection is still shown."
+  },
+  "operation": {
+    "data": "Data",
+    "id": "Operation",
+    "start": "Start",
+    "duration": "Duration",
+    "lastUpdate": "Last sample",
+    "freshness": {
+      "live": "Live",
+      "stale": "Out of date",
+      "connecting": "Connecting...",
+      "waiting": "Waiting for data...",
+      "idle": "No variables",
+      "staleFor": "no samples for {{seconds}} s"
+    }
+  },
+  "statsWindow": "Min, average and max over the last 5 minutes"
+}

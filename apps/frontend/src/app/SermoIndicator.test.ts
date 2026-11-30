@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
+import { LANGUAGES } from "@/i18n/languages";
 import type { ReactorView } from "@/store/reactorStateStore";
 import { describeSermo } from "./sermoIndicatorModel";
 
@@ -52,7 +53,7 @@ describe("describeSermo", () => {
     );
   });
 
-  it.each(["es", "en"])("todas las claves tienen traduccion en %s", (lng) => {
+  it.each(LANGUAGES)("todas las claves tienen traduccion en %s", (lng) => {
     const connections = ["open", "reconnecting"] as const;
     const keys = new Set(["sermo.label"]);
     for (const view of VIEWS) {

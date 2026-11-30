@@ -1,0 +1,89 @@
+{
+  "list": {
+    "title": "Listado de operaciones",
+    "filters": {
+      "title": "Criterios de búsqueda",
+      "from": "Desde",
+      "to": "Hasta",
+      "q": "ID o nombre",
+      "qPlaceholder": "OP-... o nombre",
+      "apply": "Aplicar filtros",
+      "clear": "Limpiar",
+      "rangeError": "\"Desde\" no puede ser posterior a \"Hasta\"."
+    },
+    "showing": "Mostrando <n>{{first}}-{{last}}</n> de <n>{{total}}</n> operaciones.",
+    "showingNone": "No hay operaciones para mostrar.",
+    "searching": "Buscando operaciones...",
+    "columns": {
+      "id": "ID",
+      "operation": "Operación",
+      "date": "Fecha",
+      "operator": "Operador",
+      "samples": "Muestras"
+    },
+    "open": "Ir a la operación",
+    "openAria": "Ir a la operación {{id}}",
+    "empty": "No hay operaciones que coincidan con los filtros.",
+    "emptyNoData": "Todavía no hay operaciones registradas.",
+    "clearFilters": "Limpiar filtros",
+    "loading": "Cargando operaciones...",
+    "error": "No se pudo cargar el listado de operaciones.",
+    "retry": "Reintentar",
+    "updating": "Actualizando...",
+    "page": "Página {{page}} de {{pages}}",
+    "pagination": "Paginación",
+    "previous": "Página anterior",
+    "next": "Página siguiente",
+    "goToPage": "Ir a la página {{page}}"
+  },
+  "detail": {
+    "title": "Operación {{id}}",
+    "titleWithDate": "Operación {{id}} · {{date}}",
+    "back": "Volver al listado",
+    "tiles": {
+      "name": "Operación",
+      "operator": "Operador",
+      "duration": "Duración",
+      "samples": "Muestras",
+      "notes": "Notas"
+    },
+    "loading": "Cargando la operación...",
+    "notFound": {
+      "title": "La operación no existe",
+      "lead": "Revise el enlace. Una operación que sigue en curso tampoco aparece acá hasta que termina."
+    },
+    "error": "No se pudo cargar la operación.",
+    "retry": "Reintentar",
+    "series": {
+      "loading": "Cargando las series...",
+      "updating": "Actualizando...",
+      "error": "No se pudieron cargar las series de la operación.",
+      "empty": "La operación no tiene datos de las variables elegidas."
+    },
+    "stats": "Mín, promedio y máx de toda la operación",
+    "statsDownsampled": "Mín, promedio y máx de toda la operación, sobre promedios de {{seconds}} s",
+    "chartTitle": "{{mode}} · t = {{cursor}} / {{end}} min",
+    "statsWindow": "Mín, promedio y máx de la ventana",
+    "statsWindowDownsampled": "Mín, promedio y máx de la ventana, sobre promedios de {{seconds}} s",
+    "window": {
+      "title": "Ventana de análisis",
+      "hint": "Configure los límites; el gráfico se dibuja como video desde el inicio hasta el cursor.",
+      "summary": "ventana {{from}}–{{to}} min ({{width}} min · {{samples}} muestras)",
+      "start": "Inicio (min)",
+      "end": "Fin (min)",
+      "range": "Rango",
+      "startHandle": "Inicio de la ventana",
+      "endHandle": "Fin de la ventana"
+    },
+    "playback": {
+      "play": "Reproducir",
+      "pause": "Pausar",
+      "restart": "Reiniciar",
+      "speed": "Velocidad de reproducción",
+      "speedOption": "{{speed}}×",
+      "realTime": "Tiempo real: 1 s de operación por segundo",
+      "cursor": "Cursor de la reproducción",
+      "cursorAt": "cursor ="
+    }
+  }
+}

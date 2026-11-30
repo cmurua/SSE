@@ -1,0 +1,89 @@
+{
+  "list": {
+    "title": "Operations",
+    "filters": {
+      "title": "Search criteria",
+      "from": "From",
+      "to": "To",
+      "q": "ID or name",
+      "qPlaceholder": "OP-... or name",
+      "apply": "Apply filters",
+      "clear": "Clear",
+      "rangeError": "\"From\" cannot be after \"To\"."
+    },
+    "showing": "Showing <n>{{first}}-{{last}}</n> of <n>{{total}}</n> operations.",
+    "showingNone": "No operations to show.",
+    "searching": "Searching operations...",
+    "columns": {
+      "id": "ID",
+      "operation": "Operation",
+      "date": "Date",
+      "operator": "Operator",
+      "samples": "Samples"
+    },
+    "open": "Go to operation",
+    "openAria": "Go to operation {{id}}",
+    "empty": "No operations match the filters.",
+    "emptyNoData": "No operations recorded yet.",
+    "clearFilters": "Clear filters",
+    "loading": "Loading operations...",
+    "error": "The operation list could not be loaded.",
+    "retry": "Retry",
+    "updating": "Updating...",
+    "page": "Page {{page}} of {{pages}}",
+    "pagination": "Pagination",
+    "previous": "Previous page",
+    "next": "Next page",
+    "goToPage": "Go to page {{page}}"
+  },
+  "detail": {
+    "title": "Operation {{id}}",
+    "titleWithDate": "Operation {{id}} · {{date}}",
+    "back": "Back to the list",
+    "tiles": {
+      "name": "Operation",
+      "operator": "Operator",
+      "duration": "Duration",
+      "samples": "Samples",
+      "notes": "Notes"
+    },
+    "loading": "Loading the operation...",
+    "notFound": {
+      "title": "The operation does not exist",
+      "lead": "Check the link. An operation still in progress does not show up here until it ends."
+    },
+    "error": "The operation could not be loaded.",
+    "retry": "Retry",
+    "series": {
+      "loading": "Loading the series...",
+      "updating": "Updating...",
+      "error": "The operation series could not be loaded.",
+      "empty": "The operation has no data for the chosen variables."
+    },
+    "stats": "Min, average and max over the whole operation",
+    "statsDownsampled": "Min, average and max over the whole operation, from {{seconds}} s averages",
+    "chartTitle": "{{mode}} · t = {{cursor}} / {{end}} min",
+    "statsWindow": "Min, average and max over the window",
+    "statsWindowDownsampled": "Min, average and max over the window, from {{seconds}} s averages",
+    "window": {
+      "title": "Analysis window",
+      "hint": "Set the limits; the chart is drawn like a video from the start up to the cursor.",
+      "summary": "window {{from}}–{{to}} min ({{width}} min · {{samples}} samples)",
+      "start": "Start (min)",
+      "end": "End (min)",
+      "range": "Range",
+      "startHandle": "Window start",
+      "endHandle": "Window end"
+    },
+    "playback": {
+      "play": "Play",
+      "pause": "Pause",
+      "restart": "Restart",
+      "speed": "Playback speed",
+      "speedOption": "{{speed}}×",
+      "realTime": "Real time: 1 s of operation per second",
+      "cursor": "Playback cursor",
+      "cursorAt": "cursor ="
+    }
+  }
+}

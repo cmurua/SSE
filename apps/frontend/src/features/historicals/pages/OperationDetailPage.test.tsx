@@ -134,7 +134,7 @@ const barTones = (html: string) =>
 describe("OperationDetailPage", () => {
   it("titula con el ID y el inicio en hora de Cordoba", () => {
     const html = renderPage({ detail: DETAIL, samples: FULL_SAMPLES });
-    expect(text(html)).toContain(`Operacion ${ID} · 2026-04-09 22:30`);
+    expect(text(html)).toContain(`Operación ${ID} · 09/04/2026 22:30`);
   });
 
   it("'Volver al listado' conserva los filtros y la pagina del listado", () => {
@@ -165,10 +165,14 @@ describe("OperationDetailPage", () => {
     expect(text(html)).toContain("Variables");
     expect(text(html)).toContain("Variable vs. tiempo");
     expect(text(html)).toContain("Variable vs. variable");
+    // El titulo del grafico traduce el modo (clave de `common`, no de
+    // `historicals`): sin traduccion i18next mostraria "viewer.mode.time".
+    expect(text(html)).toContain("Variable vs. tiempo · t = ");
+    expect(text(html)).not.toContain("viewer.mode");
     expect(html).toContain('role="img"');
-    expect(html).toContain("Grafico de Potencia en funcion del tiempo");
-    expect(text(html)).toContain("Nucleo del reactor");
-    expect(text(html)).toContain("Valor instantaneo");
+    expect(html).toContain("Gráfico de Potencia en función del tiempo");
+    expect(text(html)).toContain("Núcleo del reactor");
+    expect(text(html)).toContain("Valor instantáneo");
   });
 
   it("al entrar el cursor esta al final: valor instantaneo y panel del nucleo de la ultima muestra", () => {
@@ -181,7 +185,7 @@ describe("OperationDetailPage", () => {
 
   it("las estadisticas son de toda la operacion y avisan si son promedios", () => {
     const html = text(renderPage({ detail: DETAIL, samples: FULL_SAMPLES }));
-    expect(html).toContain("Min, promedio y max de toda la operacion, sobre promedios de 3,8 s");
+    expect(html).toContain("Mín, promedio y máx de toda la operación, sobre promedios de 3,8 s");
     // Min y max de la operacion entera, no de una ventana.
     expect(html).toContain("1.500");
     expect(html).toContain("2.875");
@@ -190,13 +194,13 @@ describe("OperationDetailPage", () => {
   it("sin reduccion no habla de promedios", () => {
     const samples = { ...FULL_SAMPLES, downsampled: false, bucket_seconds: null };
     const html = text(renderPage({ detail: DETAIL, samples }));
-    expect(html).toContain("Min, promedio y max de toda la operacion");
+    expect(html).toContain("Mín, promedio y máx de toda la operación");
     expect(html).not.toContain("sobre promedios");
   });
 
   it("muestra la ventana de analisis con la operacion entera", () => {
     const html = renderPage({ detail: DETAIL, samples: FULL_SAMPLES });
-    expect(text(html)).toContain("Ventana de analisis");
+    expect(text(html)).toContain("Ventana de análisis");
     expect(text(html)).toContain("ventana 0–125 min (125 min · 7.500 muestras)");
     expect(html).toMatch(/Inicio \(min\)<\/span><input[^>]*value="0"/);
     expect(html).toMatch(/Fin \(min\)<\/span><input[^>]*value="125"/);
@@ -224,7 +228,7 @@ describe("OperationDetailPage", () => {
     const pressed = [...html.matchAll(/aria-pressed="true"[^>]*>([^<]+)</g)].map((m) => m[1]);
     expect(pressed).toContain("60×");
     for (const speed of ["1×", "10×", "600×"]) expect(text(html)).toContain(speed);
-    expect(html).toMatch(/aria-label="Cursor de la reproduccion"/);
+    expect(html).toMatch(/aria-label="Cursor de la reproducción"/);
     expect(text(html)).toContain("cursor = 02:05:00");
     expect(text(html)).toContain("t = 125 / 125 min");
   });
@@ -232,7 +236,7 @@ describe("OperationDetailPage", () => {
   it("avisa si las variables elegidas no tienen datos en la operacion", () => {
     const samples = samplesResponse([sample(0, { POTM4: null, POSBC1: 10 })]);
     const html = renderPage({ detail: DETAIL, samples });
-    expect(text(html)).toContain("La operacion no tiene datos de las variables elegidas.");
+    expect(text(html)).toContain("La operación no tiene datos de las variables elegidas.");
   });
 
   it("mientras llegan las series lo dice", () => {
@@ -244,8 +248,8 @@ describe("OperationDetailPage", () => {
   it("mientras llega el detalle muestra el estado cargando con el ID de la URL", () => {
     const html = renderPage();
     expect(html).toContain('data-state="loading"');
-    expect(text(html)).toContain("Cargando la operacion...");
-    expect(text(html)).toContain(`Operacion ${ID}`);
+    expect(text(html)).toContain("Cargando la operación...");
+    expect(text(html)).toContain(`Operación ${ID}`);
     expect(text(html)).not.toContain("·");
   });
 });
@@ -255,15 +259,15 @@ describe("OperationDetailView", () => {
     const html = renderView({ screen: "notFound" });
     expect(html).toContain('role="alert"');
     expect(html).toContain('data-state="notFound"');
-    expect(text(html)).toContain("La operacion no existe");
+    expect(text(html)).toContain("La operación no existe");
     expect(html.match(/href="\/historicals\?page=3"/g)).toHaveLength(2);
-    expect(html).not.toContain("Nucleo del reactor");
+    expect(html).not.toContain("Núcleo del reactor");
   });
 
   it("otro error se puede reintentar", () => {
     const html = renderView({ screen: "error" });
     expect(html).toContain('role="alert"');
-    expect(text(html)).toContain("No se pudo cargar la operacion.");
+    expect(text(html)).toContain("No se pudo cargar la operación.");
     expect(text(html)).toContain("Reintentar");
   });
 });

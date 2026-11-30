@@ -47,7 +47,7 @@ import {
 } from "../services/realtimePage";
 
 export function RealtimePage() {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation("realtime");
   const { view, connection, state } = useReactorState();
   const screen = realtimeScreen(view);
 
@@ -64,7 +64,7 @@ export function RealtimePage() {
 
   return (
     <div className="space-y-5">
-      <div className="banner">{t("realtime.title")}</div>
+      <div className="banner">{t("title")}</div>
       {screen === "available" && (
         <RealtimeAvailable
           selection={selection}
@@ -104,7 +104,7 @@ function RealtimeAvailable({
   operationId: string | null;
   startedAt: string | null;
 }) {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation(["realtime", "common"]);
   const catalog = useVariableCatalog();
   // Solo con /realtime?latencia (tarea 3.8): mide de la muestra a la pantalla.
   useLatencyProbe(realtime.lastSampleAt);
@@ -143,8 +143,8 @@ function RealtimeAvailable({
     return exportChartImage({
       chart: chartRef.current,
       image: {
-        title: t("viewer.export.image.titleLive", { id: operationId ?? "—" }),
-        subtitle: t("viewer.export.image.liveWindow", {
+        title: t("common:viewer.export.image.titleLive", { id: operationId ?? "—" }),
+        subtitle: t("common:viewer.export.image.liveWindow", {
           variables: chartVariableIds.join(", "),
           minutes: REALTIME_WINDOW_MS / 60_000,
           until: realtime.lastSampleAt === null ? "—" : formatTime(realtime.lastSampleAt),
@@ -208,7 +208,7 @@ function RealtimeAvailable({
           variables={chartVariables}
           data={realtime.series}
           mode={mode}
-          title={t(`viewer.mode.${mode}`)}
+          title={t(`common:viewer.mode.${mode}`)}
           height={360}
           timeWindowMs={REALTIME_WINDOW_MS}
         />
@@ -216,7 +216,7 @@ function RealtimeAvailable({
           variables={selectedVariables}
           values={instantValues}
           series={realtime.series}
-          statsCaption={t("realtime.statsWindow")}
+          statsCaption={t("statsWindow")}
         />
       </section>
     </div>
@@ -228,52 +228,52 @@ const SUBSCRIBE_ERROR_CODES = ["invalid_message", "unknown_variable", "too_many_
 /** Un `subscribe` rechazado. El servidor conserva la seleccion anterior, asi
  *  que lo que se ve puede no coincidir con lo elegido: hay que decirlo. */
 function SubscribeError({ error }: { error: RealtimeError }) {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation("realtime");
   const code = SUBSCRIBE_ERROR_CODES.includes(error.code) ? error.code : "generic";
   return (
     <div role="alert" className="card card-pad flex items-start gap-3 text-[13px]">
       <IAlert size={18} className="text-warn shrink-0 mt-0.5" />
-      <span>{t(`realtime.subscribeErrors.${code}`)}</span>
+      <span>{t(`subscribeErrors.${code}`)}</span>
     </div>
   );
 }
 
 function RealtimeUnavailable() {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation(["realtime", "common"]);
   return (
     <StatusCard
       icon={<IAlert size={28} />}
       iconClassName="bg-bad-soft text-bad"
-      eyebrow={`${t("sermo.label")} · ${t("sermo.off")}`}
-      title={t("realtime.unavailable.title")}
+      eyebrow={`${t("common:sermo.label")} · ${t("common:sermo.off")}`}
+      title={t("unavailable.title")}
     >
       {/* RF04 deja solo los historicos al terminar la operacion: la que
           acaba de cerrar ya aparece en el listado (Milestone 5). */}
       <Link to="/historicals" className="btn-dark mt-6">
-        {t("realtime.unavailable.goHistoricals")}
+        {t("unavailable.goHistoricals")}
       </Link>
     </StatusCard>
   );
 }
 
 function RealtimeUnknown({ signalLost }: { signalLost: boolean }) {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation(["realtime", "common"]);
   return (
     <StatusCard
       icon={<IAlert size={28} />}
       iconClassName="bg-warn-soft text-warn"
-      eyebrow={`${t("sermo.label")} · ${t("sermo.unknown")}`}
-      title={t("realtime.unknown.title")}
-      lead={t(signalLost ? "realtime.unknown.signalLost" : "realtime.unknown.serverLost")}
+      eyebrow={`${t("common:sermo.label")} · ${t("common:sermo.unknown")}`}
+      title={t("unknown.title")}
+      lead={t(signalLost ? "unknown.signalLost" : "unknown.serverLost")}
     />
   );
 }
 
 function RealtimeLoading() {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation("realtime");
   return (
     <div className="card card-pad !py-16 text-center text-[14px] text-muted">
-      {t("realtime.loading")}
+      {t("loading")}
     </div>
   );
 }

@@ -42,7 +42,7 @@ const panelTitles = (html: string) =>
 
 describe("HelpPage", () => {
   it("muestra el titulo de la pantalla", () => {
-    expect(renderAt("/help/introduccion")).toContain('<div class="banner">Guia de ayuda</div>');
+    expect(renderAt("/help/introduccion")).toContain('<div class="banner">Guía de ayuda</div>');
   });
 
   it("muestra las cuatro pestanas, en orden, con el titulo de su archivo y su ruta", () => {

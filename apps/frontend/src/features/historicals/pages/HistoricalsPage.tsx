@@ -46,7 +46,7 @@ const LIST_GRID =
   "grid grid-cols-[minmax(0,2fr)_minmax(0,4fr)_minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_8rem] gap-4";
 
 export function HistoricalsPage() {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation("historicals");
   const [searchParams, setSearchParams] = useSearchParams();
   const { search } = useLocation();
   const filters = useMemo(() => parseListParams(searchParams), [searchParams]);
@@ -88,7 +88,7 @@ export function HistoricalsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="banner">{t("historicals.list.title")}</div>
+      <div className="banner">{t("list.title")}</div>
 
       <div className="grid grid-cols-12 gap-5">
         <aside className="col-span-12 lg:col-span-3 card card-pad self-start">
@@ -129,7 +129,7 @@ interface FiltersPanelProps {
 }
 
 function FiltersPanel({ applied, onApply }: FiltersPanelProps) {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation("historicals");
   const [from, setFrom] = useState(applied.from ?? "");
   const [to, setTo] = useState(applied.to ?? "");
   const [q, setQ] = useState(applied.q ?? "");
@@ -154,11 +154,11 @@ function FiltersPanel({ applied, onApply }: FiltersPanelProps) {
     <form onSubmit={submit} noValidate>
       <div className="flex items-center gap-2 mb-4">
         <IFilter size={15} />
-        <div className="font-semibold text-[14px]">{t("historicals.list.filters.title")}</div>
+        <div className="font-semibold text-[14px]">{t("list.filters.title")}</div>
       </div>
 
       <Field
-        label={t("historicals.list.filters.from")}
+        label={t("list.filters.from")}
         type="date"
         name="from"
         className="mb-3"
@@ -168,7 +168,7 @@ function FiltersPanel({ applied, onApply }: FiltersPanelProps) {
         aria-invalid={rangeError || undefined}
       />
       <Field
-        label={t("historicals.list.filters.to")}
+        label={t("list.filters.to")}
         type="date"
         name="to"
         className="mb-3"
@@ -179,15 +179,15 @@ function FiltersPanel({ applied, onApply }: FiltersPanelProps) {
       />
       {rangeError && (
         <p role="alert" className="text-bad text-[12px] -mt-1 mb-3">
-          {t("historicals.list.filters.rangeError")}
+          {t("list.filters.rangeError")}
         </p>
       )}
       <Field
-        label={t("historicals.list.filters.q")}
+        label={t("list.filters.q")}
         type="search"
         name="q"
         className="mb-4"
-        placeholder={t("historicals.list.filters.qPlaceholder")}
+        placeholder={t("list.filters.qPlaceholder")}
         maxLength={MAX_QUERY_LENGTH}
         value={q}
         onChange={(e) => setQ(e.target.value)}
@@ -195,10 +195,10 @@ function FiltersPanel({ applied, onApply }: FiltersPanelProps) {
 
       <div className="flex items-center gap-2">
         <button type="submit" className="btn-dark flex-1" disabled={rangeError}>
-          {t("historicals.list.filters.apply")}
+          {t("list.filters.apply")}
         </button>
         <button type="button" className="btn-ghost" onClick={clear}>
-          {t("historicals.list.filters.clear")}
+          {t("list.filters.clear")}
         </button>
       </div>
     </form>
@@ -213,17 +213,17 @@ export type { ResultsStatus };
 
 /** "Mostrando 21-40 de 137 operaciones." */
 export function ResultsCounter({ status, data }: { status: ResultsStatus; data?: OperationPage }) {
-  const { t } = useTranslation("common");
-  if (status !== "ready" || !data) return <div>{t("historicals.list.searching")}</div>;
+  const { t } = useTranslation("historicals");
+  if (status !== "ready" || !data) return <div>{t("list.searching")}</div>;
 
   const range = shownRange(data.page, data.page_size, data.items.length);
-  if (range === null) return <div>{t("historicals.list.showingNone")}</div>;
+  if (range === null) return <div>{t("list.showingNone")}</div>;
 
   return (
     <div>
       <Trans
         t={t}
-        i18nKey="historicals.list.showing"
+        i18nKey="list.showing"
         values={{ first: range.first, last: range.last, total: data.total }}
         components={{ n: <span className="font-mono text-[var(--ink)]" /> }}
       />
@@ -256,15 +256,15 @@ export function OperationsResults({
   onPageChange,
   onClearFilters,
 }: OperationsResultsProps) {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation("historicals");
 
   let body: ReactNode;
   if (status === "error") {
     body = (
       <Notice tone="error">
-        {t("historicals.list.error")}
+        {t("list.error")}
         <button type="button" className="btn-ghost mt-3 block mx-auto" onClick={onRetry}>
-          {t("historicals.list.retry")}
+          {t("list.retry")}
         </button>
       </Notice>
     );
@@ -275,10 +275,10 @@ export function OperationsResults({
   } else if (data.items.length === 0) {
     body = (
       <Notice tone="empty">
-        {filtersActive ? t("historicals.list.empty") : t("historicals.list.emptyNoData")}
+        {filtersActive ? t("list.empty") : t("list.emptyNoData")}
         {filtersActive && (
           <button type="button" className="btn-ghost mt-3 block mx-auto" onClick={onClearFilters}>
-            {t("historicals.list.clearFilters")}
+            {t("list.clearFilters")}
           </button>
         )}
       </Notice>
@@ -298,13 +298,13 @@ export function OperationsResults({
   return (
     <section className="col-span-12 lg:col-span-9 card overflow-hidden">
       <div className={`${LIST_GRID} px-5 py-3 bg-surface-hover border-b border-line text-[11px] uppercase tracking-widest text-muted font-mono`}>
-        <div>{t("historicals.list.columns.id")}</div>
-        <div>{t("historicals.list.columns.operation")}</div>
-        <div>{t("historicals.list.columns.date")}</div>
-        <div>{t("historicals.list.columns.operator")}</div>
-        <div className="text-right">{t("historicals.list.columns.samples")}</div>
+        <div>{t("list.columns.id")}</div>
+        <div>{t("list.columns.operation")}</div>
+        <div>{t("list.columns.date")}</div>
+        <div>{t("list.columns.operator")}</div>
+        <div className="text-right">{t("list.columns.samples")}</div>
         <div className="text-right normal-case tracking-normal">
-          {updating && <span role="status">{t("historicals.list.updating")}</span>}
+          {updating && <span role="status">{t("list.updating")}</span>}
         </div>
       </div>
 
@@ -324,8 +324,8 @@ function OperationRow({
   operation: OperationListItem;
   listSearch: string;
 }) {
-  const { t, i18n } = useTranslation("common");
-  const start = formatOperationStart(operation.started_at);
+  const { t, i18n } = useTranslation("historicals");
+  const start = formatOperationStart(operation.started_at, i18n.language);
   const samples = formatSampleCount(operation.sample_count, i18n.language);
   const state: HistoricalsListLocationState = { listSearch };
 
@@ -357,10 +357,10 @@ function OperationRow({
         <Link
           to={`/historicals/${encodeURIComponent(operation.id)}`}
           state={state}
-          aria-label={t("historicals.list.openAria", { id: operation.id })}
+          aria-label={t("list.openAria", { id: operation.id })}
           className="btn-dark inline-block whitespace-nowrap !py-1.5 !px-3 !text-[11px]"
         >
-          {t("historicals.list.open")}
+          {t("list.open")}
         </Link>
       </div>
     </div>
@@ -376,20 +376,20 @@ function Pagination({
   pages: number;
   onPageChange: (page: number) => void;
 }) {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation("historicals");
   const pageButton = "w-7 h-7 rounded-md text-[12px] flex items-center justify-center";
 
   return (
     <div className="flex items-center justify-between px-5 py-3 text-[12px] text-muted">
-      <div>{t("historicals.list.page", { page, pages })}</div>
+      <div>{t("list.page", { page, pages })}</div>
       {pages > 1 && (
-        <nav aria-label={t("historicals.list.pagination")} className="flex items-center gap-1">
+        <nav aria-label={t("list.pagination")} className="flex items-center gap-1">
           <button
             type="button"
             className={`${pageButton} hover-surface disabled:opacity-40`}
             disabled={page <= 1}
             onClick={() => onPageChange(page - 1)}
-            aria-label={t("historicals.list.previous")}
+            aria-label={t("list.previous")}
           >
             <IChevronL size={12} />
           </button>
@@ -408,7 +408,7 @@ function Pagination({
                   (item === page ? "bg-[var(--ink)] text-[var(--surface)]" : "hover-surface")
                 }
                 aria-current={item === page ? "page" : undefined}
-                aria-label={t("historicals.list.goToPage", { page: item })}
+                aria-label={t("list.goToPage", { page: item })}
                 onClick={() => item !== page && onPageChange(item)}
               >
                 {item}
@@ -420,7 +420,7 @@ function Pagination({
             className={`${pageButton} hover-surface disabled:opacity-40`}
             disabled={page >= pages}
             onClick={() => onPageChange(page + 1)}
-            aria-label={t("historicals.list.next")}
+            aria-label={t("list.next")}
           >
             <IChevronR size={12} />
           </button>
@@ -445,12 +445,12 @@ function Notice({ tone, children }: { tone: "error" | "empty"; children: ReactNo
 const SKELETON_ROWS = 5;
 
 function SkeletonRows() {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation("historicals");
   const bar = "h-3 rounded bg-[var(--bg-2)] animate-pulse";
   return (
     <div data-state="loading" aria-busy="true">
       <span role="status" className="sr-only">
-        {t("historicals.list.loading")}
+        {t("list.loading")}
       </span>
       {Array.from({ length: SKELETON_ROWS }, (_, i) => (
         <div
