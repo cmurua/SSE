@@ -112,7 +112,22 @@ Para agregar una seccion nueva hay que crear el archivo y sumar su id a
 
 ## Pendiente
 
-- Tarea 6.5: el contenido actual es provisorio (tomado del prototipo) y se
-  reescribe segun el comportamiento real del sistema, con capturas.
+- Tarea 6.5: el contenido en espanol ya describe el sistema real, con
+  capturas. Lo que falta esta anotado en los `.md` con comentarios que
+  empiezan con `PENDIENTE 6.5`, en el lugar donde va cada cosa
+  (`grep -rn "PENDIENTE 6.5" apps/frontend/src/content/help`):
+  - `introduccion.md`, "Ingreso": verificar contra la Milestone 1 (CAS) y
+    sumar la captura de la pantalla de ingreso;
+  - `introduccion.md`, "Cierre de sesion por inactividad": verificar contra
+    la Milestone 4 y sumar la captura del aviso;
+  - `tiempo-real.md`, "Fin de la operacion": sumar la captura de "Tiempo
+    Real no disponible";
+  - `glosario.md`: revision del personal del RA-0.
+
+  Cada captura pendiente tiene en su comentario el nombre de archivo y el
+  texto alternativo. Al tener la imagen, se agrega fuera del comentario como
+  `![texto alternativo](../img/archivo.png)`. Dentro de un comentario no se
+  puede escribir con esa sintaxis: el test de `helpContent` exigiria que la
+  imagen ya exista.
 - Tarea 6.6: generar el PDF a partir de estos archivos.
 - Tarea 7.5: traducciones a ingles y portugues.
