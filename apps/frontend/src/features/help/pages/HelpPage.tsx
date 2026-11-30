@@ -4,6 +4,8 @@
 // (/help/<id>, ver helpRoutes.ts) para poder enlazarla desde otras pantallas,
 // y las pestanas son <NavLink>. El contenido vive en src/content/help/ (ver
 // helpContent.ts) y el nombre de cada pestana es el titulo `#` de su archivo.
+// El mismo contenido se ofrece como manual en PDF (RF07, tarea 6.6), generado
+// con scripts/docs/build_manual.sh.
 import { Navigate, NavLink, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HelpMarkdown } from "../components/HelpMarkdown";
@@ -13,7 +15,7 @@ import {
   getHelpSection,
   getHelpSectionTitle,
 } from "../services/helpContent";
-import { helpPath, resolveHelpRoute } from "../services/helpRoutes";
+import { MANUAL_PDF_URL, helpPath, resolveHelpRoute } from "../services/helpRoutes";
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
   "py-4 px-3 text-[13px] font-medium border-b-2 -mb-px text-center transition-colors " +
@@ -34,6 +36,12 @@ export function HelpPage() {
   return (
     <div className="space-y-5">
       <div className="banner">{t("title")}</div>
+
+      <div className="flex justify-end">
+        <a href={MANUAL_PDF_URL} download className="btn-ghost" data-manual-pdf>
+          {t("downloadManual")}
+        </a>
+      </div>
 
       <div className="card overflow-hidden">
         <nav aria-label={t("sections")} className="grid grid-cols-4 border-b border-line">

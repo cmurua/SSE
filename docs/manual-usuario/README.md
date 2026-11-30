@@ -4,7 +4,7 @@ RF07 pide que el SSE provea un Manual de Usuarios. Se entrega de dos formas,
 **a partir del mismo contenido**:
 
 - la pantalla de Ayuda del frontend (`/help`);
-- un manual en PDF generado con pandoc (tarea 6.6).
+- un manual en PDF generado con pandoc (ver "Manual en PDF", mas abajo).
 
 El instructivo debe cubrir, como minimo: login, tiempo real (incluyendo el
 comportamiento cuando SERMO=false), consulta de historicos y exportacion.
@@ -110,6 +110,40 @@ nombres de archivo.
 Para agregar una seccion nueva hay que crear el archivo y sumar su id a
 `HELP_SECTIONS` en `apps/frontend/src/features/help/services/helpContent.ts`.
 
+## Manual en PDF
+
+El PDF se genera con un solo comando, desde cualquier carpeta del repo:
+
+```bash
+scripts/docs/build_manual.sh
+```
+
+Solo hace falta Docker: pandoc corre en un contenedor
+(`infra/docker/manual.Dockerfile`, que suma a `pandoc/latex` las fuentes
+DejaVu y el espanol de LaTeX). La primera vez construye la imagen
+`sse-manual`; despues tarda unos segundos.
+
+- Une las secciones de `es/` en el orden de las pestanas de la Ayuda, que
+  lee de `HELP_SECTIONS` en `helpContent.ts`: una seccion nueva entra sola.
+- Cada `#` es un capitulo y cada `##` una seccion numerada. Lleva portada,
+  indice y la fecha de version, que es la del ultimo commit que toco
+  `src/content/help/es/` o `src/content/help/img/` (regenerar sin cambios da
+  la misma fecha).
+- Las imagenes salen con su texto alternativo como epigrafe ("Figura 2.1:
+  ..."). Los comentarios `<!-- -->` no aparecen.
+- Deja el archivo en `apps/frontend/public/manual/manual-usuario-sse.pdf`, que
+  se versiona en el repo. La pantalla de Ayuda lo ofrece con el boton
+  "Descargar manual (PDF)" y un test verifica que el archivo exista.
+
+**Cuando regenerarlo:** en el mismo commit que cambie el contenido del
+instructivo (un `.md` de `es/` o una imagen de `img/`), y siempre antes de
+cada version que se entregue. Asi el PDF que se descarga coincide con lo que
+muestra la pantalla de Ayuda.
+
+Por ahora el PDF existe solo en espanol; en ingles y portugues el boton avisa
+que el manual esta en espanol. Las versiones traducidas llegan con la tarea
+7.5.
+
 ## Pendiente
 
 - Tarea 6.5: el contenido en espanol ya describe el sistema real, con
@@ -129,5 +163,4 @@ Para agregar una seccion nueva hay que crear el archivo y sumar su id a
   `![texto alternativo](../img/archivo.png)`. Dentro de un comentario no se
   puede escribir con esa sintaxis: el test de `helpContent` exigiria que la
   imagen ya exista.
-- Tarea 6.6: generar el PDF a partir de estos archivos.
 - Tarea 7.5: traducciones a ingles y portugues.

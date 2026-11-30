@@ -4,27 +4,57 @@
     "kicker": "About the reactor",
     "heading": "RA-0 Nuclear Research Reactor",
     "reactor": "The RA-0 is the nuclear research reactor of the Universidad Nacional de Córdoba, at the Facultad de Ciencias Exactas, Físicas y Naturales. It is used to train undergraduate and graduate students and for practical sessions and experiments.",
+    "core": "It is a critical assembly that operates at a power of about 1 W, so low that the core needs no cooling. The fuel is arranged as a circular ring between two concentric aluminium tanks filled with water, which acts as moderator, and it is surrounded by a graphite reflector.",
     "system": "This system (SSE) gives students a live view and a historical archive of the reactor's operating variables during practical sessions and experiments, without allowing any kind of control over the plant."
+  },
+  "mission": {
+    "title": "Mission",
+    "text": "Operation of the RA-0 Nuclear Reactor, training, research and electronic developments. Training and postgraduate courses, and links with public and private institutions, both national and foreign."
   },
   "facts": {
     "title": "Technical data",
     "pending": "To be confirmed",
-    "pendingNote": "The technical data will be published once RA-0 staff have validated it.",
+    "pendingNote": "Data marked “To be confirmed” will be published once RA-0 staff have confirmed it.",
     "items": {
       "type": {
-        "label": "Type"
+        "label": "Type",
+        "value": "Tank-type critical assembly"
       },
       "power": {
-        "label": "Rated power"
+        "label": "Power",
+        "value": "1 W (up to 10 W in transients)"
+      },
+      "thermalFlux": {
+        "label": "Thermal neutron flux",
+        "value": "10⁷ n/(cm²·s)"
+      },
+      "core": {
+        "label": "Core",
+        "value": "Circular ring, 70 L active volume"
       },
       "fuel": {
-        "label": "Fuel"
+        "label": "Fuel",
+        "value": "UO₂ rods enriched to 20 % in U-235, aluminium cladding"
       },
       "moderator": {
-        "label": "Moderator"
+        "label": "Moderator",
+        "value": "Demineralised light water"
       },
       "coolant": {
-        "label": "Coolant"
+        "label": "Cooling",
+        "value": "Not required: heat passes to the moderator by natural convection"
+      },
+      "reflector": {
+        "label": "Reflector",
+        "value": "Graphite, with a paraffin cover"
+      },
+      "controlRods": {
+        "label": "Control rods",
+        "value": "4, cadmium in stainless steel sheaths"
+      },
+      "shutdown": {
+        "label": "Shutdown systems",
+        "value": "2: rod drop and moderator dump"
       },
       "firstCriticality": {
         "label": "First criticality"
@@ -39,8 +69,38 @@
       }
     }
   },
-  "teaching": {
-    "title": "Teaching uses",
-    "pending": "They will be published once RA-0 staff have validated them."
+  "workLines": {
+    "title": "Lines of work",
+    "items": {
+      "instrumentation": "Development of the reactor's new instrumentation.",
+      "ictProject": "Research project approved by SECyT: applying new areas of information and communication technologies to training human resources in nuclear topics.",
+      "environmental": "Radiological environmental monitoring of the Embalse Nuclear Power Plant.",
+      "safetyReviews": "Collaboration with other reactors on comprehensive safety reviews.",
+      "licensing": "Training of professionals who need individual licences granted by the Nuclear Regulatory Authority (ARN).",
+      "safeguards": "Development of nuclear fuel safeguards software for the ARN."
+    }
+  },
+  "services": {
+    "title": "Services to third parties",
+    "items": {
+      "training": "Training for nuclear power plants, DIOXITEK SA, YPF, nuclear medicine services and nuclear reactor staff.",
+      "environmental": "Environmental monitoring of the Embalse Nuclear Power Plant.",
+      "software": "Software development for the ARN.",
+      "ra4": "Assistance with the comprehensive safety review of the RA-4 Nuclear Reactor in Rosario.",
+      "theses": "Supervision of theses, final projects and supervised professional practice.",
+      "technicalSchools": "Work with the Roca and Villada technical schools."
+    }
+  },
+  "equipment": {
+    "title": "Equipment",
+    "text": "Nuclear reactor, area monitors, ionising radiation detectors and multichannel analysers."
+  },
+  "sources": {
+    "title": "Sources",
+    "items": {
+      "safetyReport": "RA-0 Safety Report (RA0.GE.MAN.1), Chapter 5 “The Reactor”, Rev. 4, 2023: technical data and core description.",
+      "fcefyn": "FCEFyN – UNC, Nuclear Reactor Laboratory: mission, lines of work, services and equipment.",
+      "iaea": "IAEA, Research Reactor Database, RA-0 entry (AR0003): type, power and flux, which match the Safety Report."
+    }
   }
 }
