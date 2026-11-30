@@ -18,7 +18,6 @@ import { ChartRenderer } from "@/components/charts/ChartRenderer";
 import type { ChartHandle, ChartMode, ChartVariable } from "@/components/charts/types";
 import { IAlert } from "@/components/icons";
 import { useVariableCatalog } from "@/hooks/useVariableCatalog";
-import type { ReactorView } from "@/store/reactorStateStore";
 import type { RealtimeError } from "@/types/realtime";
 import { ChartModeToggle } from "@/features/operation-viewer/components/ChartModeToggle";
 import { ControlBarsPanel } from "@/features/operation-viewer/components/ControlBarsPanel";
@@ -27,75 +26,25 @@ import { InstantValuePanel } from "@/features/operation-viewer/components/Instan
 import { VariableSelector } from "@/features/operation-viewer/components/VariableSelector";
 import { displayedChartMode } from "@/features/operation-viewer/services/chartMode";
 import { latestSnapshot, panelVariableIds } from "@/features/operation-viewer/services/controlBars";
-import {
-  exportFileName,
-  type ExportWindow,
-} from "@/features/operation-viewer/services/exportFileName";
+import { exportFileName } from "@/features/operation-viewer/services/exportFileName";
 import { exportChartImage, hasPoints } from "@/features/operation-viewer/services/exportImage";
 import {
   formatTime,
   latestValue,
   type InstantValue,
 } from "@/features/operation-viewer/services/instantValues";
-import { parseTimestamp } from "@/features/operation-viewer/services/samples";
 import { DEFAULT_SELECTION } from "@/features/operation-viewer/services/variableSelection";
 import { LiveOperationStrip } from "../components/LiveOperationStrip";
 import { useLatencyProbe } from "../hooks/useLatencyProbe";
 import { useReactorState } from "../hooks/useReactorState";
 import { useRealtimeSocket, type RealtimeSnapshot } from "../hooks/useRealtimeSocket";
 import { REALTIME_WINDOW_MS } from "../services/realtimeBuffer";
-
-export type RealtimeScreen = "available" | "unavailable" | "unknown" | "loading";
-
-/** Que pantalla corresponde a cada estado del reactor. Separado del
- *  componente para poder probarlo sin renderizar. */
-export function realtimeScreen(view: ReactorView): RealtimeScreen {
-  switch (view) {
-    case "operating":
-      return "available";
-    case "stopped":
-      return "unavailable";
-    // Sin conexion no se sabe si el reactor opera: no se habilita el modulo,
-    // pero tampoco se dice que el reactor esta detenido.
-    case "disconnected":
-      return "unknown";
-    case "loading":
-      return "loading";
-  }
-}
-
-/** Operacion a la que conectar el stream de muestras. Sale del ultimo estado
- *  recibido y no de `view`: si reactor.state se corta un instante (`view`
- *  pasa a "disconnected"), el stream de muestras sigue vivo y no hay que
- *  cerrarlo ni perder el buffer. Si la operacion termino, el servidor ya
- *  corta con 4409 por su lado. */
-export function streamOperationId(state: { sermo: boolean; operation_id: string | null } | null) {
-  return state?.sermo ? state.operation_id : null;
-}
-
-/** Inicio de la operacion en curso. Con SERMO encendido, `updated_at` es el
- *  instante con que el backend abrio la operacion (ver `updated_at` en
- *  docs/architecture/websocket-protocol.md); con SERMO apagado no hay
- *  operacion. */
-export function operationStartedAt(state: { sermo: boolean; updated_at: string } | null) {
-  return state?.sermo ? state.updated_at : null;
-}
-
-/** Ventana que muestra el grafico en vivo, en segundos desde el inicio de la
- *  operacion: los ultimos `windowMs` hasta la ultima muestra, sin empezar
- *  antes de la operacion. null si falta el inicio o todavia no hay muestras
- *  (el nombre del PNG va sin ventana). */
-export function liveExportWindow(
-  startedAt: string | null,
-  lastSampleAt: number | null,
-  windowMs: number,
-): ExportWindow | null {
-  if (startedAt === null || lastSampleAt === null) return null;
-  const started = parseTimestamp(startedAt);
-  if (!Number.isFinite(started)) return null;
-  const end = Math.max(0, (lastSampleAt - started) / 1000);
-  return { start: Math.max(0, end - windowMs / 1000), end };
-}
+import {
+  liveExportWindow,
+  operationStartedAt,
+  realtimeScreen,
+  streamOperationId,
+} from "../services/realtimePage";
 
 export function RealtimePage() {
   const { t } = useTranslation("common");

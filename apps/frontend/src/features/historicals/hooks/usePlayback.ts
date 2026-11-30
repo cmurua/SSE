@@ -2,7 +2,7 @@
 // el reloj, a la velocidad elegida, desde donde esta hasta el fin de la
 // ventana. La cuenta (limites y avance) esta en services/playback.ts; aca
 // solo el estado y el bucle de cuadros.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   advanceCursor,
   clampCursor,
@@ -39,9 +39,13 @@ export function usePlayback(win: AnalysisWindow): Playback {
   // Al achicar la ventana el cursor queda adentro sin un render de mas.
   const cursor = clampCursor(rawCursor, win);
 
-  // El bucle lee lo ultimo sin reiniciarse en cada cuadro.
+  // El bucle lee lo ultimo sin reiniciarse en cada cuadro. Se actualiza en
+  // un layout effect y no durante el render (React no permite escribir refs
+  // ahi): corre despues de cada render y antes del proximo cuadro o evento.
   const latest = useRef({ cursor, win, speed });
-  latest.current = { cursor, win, speed };
+  useLayoutEffect(() => {
+    latest.current = { cursor, win, speed };
+  });
 
   useEffect(() => {
     if (!playing) return;
