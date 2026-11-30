@@ -525,3 +525,65 @@ input[type="range"] {
 .mod-grid {
   border-top: 1px solid color-mix(in srgb, var(--line-2) 50%, transparent);
 }
+
+/* Texto del instructivo (Markdown de src/content/help/). Adaptado de
+   .prose-sse en Help.jsx: alli cada bloque era un <h3>, aca es un `##`. */
+.prose-sse h1 {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 14px;
+}
+.prose-sse h2 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 22px 0 8px;
+}
+.prose-sse h1 + h2 {
+  margin-top: 0;
+}
+.prose-sse h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 16px 0 6px;
+}
+.prose-sse p,
+.prose-sse li {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.prose-sse :is(p, ul, ol, pre) + :is(p, ul, ol, pre) {
+  margin-top: 6px;
+}
+.prose-sse ul {
+  list-style: disc;
+  padding-left: 22px;
+}
+.prose-sse ol {
+  list-style: decimal;
+  padding-left: 22px;
+}
+.prose-sse strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.prose-sse a {
+  text-decoration: underline;
+}
+.prose-sse code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--surface-hover);
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--ink-2);
+}
+.prose-sse img {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 10px 0;
+}

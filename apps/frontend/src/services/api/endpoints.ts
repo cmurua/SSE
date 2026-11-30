@@ -20,5 +20,4 @@ export const ENDPOINTS = {
       `/historicals/operations/${operationId}/samples.csv`,
   },
   exportsLog: "/exports/log",
-  helpSections: "/help/sections",
 } as const;

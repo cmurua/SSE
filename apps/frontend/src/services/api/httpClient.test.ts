@@ -134,7 +134,7 @@ describe("httpClient", () => {
       httpClient.get("/reactor-state"),
       httpClient.get("/realtime/status"),
       httpClient.get(ENDPOINTS.historicals.operations),
-      httpClient.get(ENDPOINTS.helpSections),
+      httpClient.get(ENDPOINTS.exportsLog),
     ]);
 
     expect(results).toEqual([{ ok: true }, { ok: true }, { ok: true }, { ok: true }]);

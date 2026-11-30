@@ -32,3 +32,7 @@ Pantallas portadas desde el prototipo de Claude Design (`SSE V1.zip`):
 Home, Login, Realtime, Historicals (ex-"Histories"), Help, About. La de
 Suggestions no se porto: el modulo de sugerencias quedo fuera de alcance. Ver `src/features/*` y
 `src/components/charts/README.md` para la abstraccion de graficos.
+
+El texto de la pantalla de Ayuda vive en Markdown en `src/content/help/` (un
+archivo por seccion y por idioma). Convencion en
+`docs/manual-usuario/README.md`.
