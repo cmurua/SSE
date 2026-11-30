@@ -587,3 +587,32 @@ input[type="range"] {
   border-radius: 8px;
   margin: 10px 0;
 }
+
+/* Glosario en dos columnas (remarkGlossary.ts arma un .help-term por termino).
+   Puerto de Glos y Term en Help.jsx: grid-cols-1 md:grid-cols-2 gap-x-10
+   gap-y-5, termino en mono mayuscula de 12px, definicion de 13px. */
+.prose-sse .help-glossary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 40px;
+  row-gap: 20px;
+}
+@media (min-width: 768px) {
+  .prose-sse .help-glossary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.prose-sse .help-term h2 {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+  margin: 0;
+}
+.prose-sse .help-term p {
+  font-size: 13px;
+  line-height: 1.625;
+  margin-top: 4px;
+}
