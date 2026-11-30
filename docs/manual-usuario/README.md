@@ -25,8 +25,11 @@ apps/frontend/src/content/help/
 
 **Un archivo por seccion y por idioma.** El nombre del archivo es el id de la
 seccion y es el mismo en todos los idiomas: la version en ingles de
-`es/glosario.md` es `en/glosario.md`. El id tambien sera la ruta de la
-seccion en la pantalla de Ayuda (`/help/glosario`, tarea 6.3).
+`es/glosario.md` es `en/glosario.md`. El id tambien es la ruta de la
+seccion en la pantalla de Ayuda (`/help/glosario`), que sirve para enlazarla
+desde otras pantallas con `helpPath("glosario")`
+(`apps/frontend/src/features/help/services/helpRoutes.ts`). `/help` y una
+seccion inexistente llevan a la Introduccion.
 
 | Id             | Seccion      |
 |----------------|--------------|
@@ -51,13 +54,14 @@ desarrollo corriendo.
   util son los comentarios `<!-- ... -->`: sirven para dejar notas a quien
   edita y no aparecen ni en pantalla ni en el PDF.
 - **Un solo titulo de nivel 1 (`#`), al principio**, con el nombre de la
-  seccion en el idioma del archivo. Al unir las secciones en el PDF, cada `#`
-  pasa a ser un capitulo.
+  seccion en el idioma del archivo. En la pantalla de Ayuda es el nombre de la
+  pestana (y no se repite en el panel); al unir las secciones en el PDF, cada
+  `#` pasa a ser un capitulo.
 - **Subtitulos con `##`** (y `###` si hace falta un nivel mas). No numerarlos
   a mano.
 - **Glosario:** un termino por subtitulo `##`, seguido de su definicion en un
-  parrafo. Con esa estructura la pantalla de Ayuda va a armar las dos columnas
-  del mock (tarea 6.3).
+  parrafo. Con esa estructura la pantalla de Ayuda arma las dos columnas del
+  mock: cada `##` con lo que le sigue hasta el proximo `##` es un bloque.
 - Nombres de botones o de variables tal como aparecen en pantalla, entre
   comillas invertidas: `` `Exportar PNG` ``, `` `SERMO` ``.
 
@@ -108,7 +112,6 @@ Para agregar una seccion nueva hay que crear el archivo y sumar su id a
 
 ## Pendiente
 
-- Tarea 6.3: pestanas, rutas por seccion y glosario en dos columnas.
 - Tarea 6.5: el contenido actual es provisorio (tomado del prototipo) y se
   reescribe segun el comportamiento real del sistema, con capturas.
 - Tarea 6.6: generar el PDF a partir de estos archivos.

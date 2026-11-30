@@ -10,6 +10,9 @@
 export const HELP_SECTIONS = ["introduccion", "tiempo-real", "historicos", "glosario"] as const;
 export type HelpSectionId = (typeof HELP_SECTIONS)[number];
 
+// La seccion que se muestra en dos columnas (ver remarkGlossary.ts).
+export const HELP_GLOSSARY_SECTION: HelpSectionId = "glosario";
+
 // Idioma de respaldo: si una seccion no esta traducida se muestra en espanol.
 export const HELP_FALLBACK_LANGUAGE = "es";
 
@@ -65,6 +68,23 @@ export function getHelpSection(
     markdown: content[HELP_FALLBACK_LANGUAGE]?.[section] ?? "",
     language: HELP_FALLBACK_LANGUAGE,
   };
+}
+
+// Sin comentarios <!-- --> ni bloques de codigo: un `# ...` dentro de un
+// bloque de codigo (por ejemplo, un comentario de bash) no es un titulo.
+export function stripCommentsAndCode(markdown: string): string {
+  return markdown
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/^(```|~~~)[\s\S]*?^\1/gm, "")
+    .trim();
+}
+
+// El titulo `#` de la seccion, que es el nombre de su pestana. Sale del .md y
+// no de i18n para que se traduzca junto con el contenido. Si el archivo no
+// tiene titulo (el test de helpContent lo impide) devuelve undefined.
+export function getHelpSectionTitle(markdown: string): string | undefined {
+  const match = /^#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/m.exec(stripCommentsAndCode(markdown));
+  return match?.[1];
 }
 
 // Las imagenes se escriben en el Markdown como `../img/<archivo>`, relativas al

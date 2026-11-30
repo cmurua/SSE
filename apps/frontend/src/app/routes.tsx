@@ -20,7 +20,10 @@ export function AppRoutes() {
         <Route path="/realtime" element={<RealtimePage />} />
         <Route path="/historicals" element={<HistoricalsPage />} />
         <Route path="/historicals/:operationId" element={<OperationDetailPage />} />
+        {/* Una ruta por seccion de la Ayuda. /help a secas y una seccion
+            inexistente llevan a la Introduccion (helpRedirect, en HelpPage). */}
         <Route path="/help" element={<HelpPage />} />
+        <Route path="/help/:section" element={<HelpPage />} />
         <Route path="/about" element={<AboutPage />} />
       </Route>
     </Routes>

@@ -7,17 +7,11 @@ import {
   HELP_FALLBACK_LANGUAGE,
   HELP_SECTIONS,
   getHelpSection,
+  getHelpSectionTitle,
   indexHelpContent,
   resolveHelpImage,
+  stripCommentsAndCode,
 } from "./helpContent";
-
-// Sin comentarios ni bloques de codigo: un `# ...` dentro de un bloque de
-// codigo (por ejemplo, un comentario de bash) no es un titulo.
-const withoutCommentsOrCode = (markdown: string) =>
-  markdown
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/^(```|~~~)[\s\S]*?^\1/gm, "")
-    .trim();
 
 describe("contenido del instructivo", () => {
   it("el espanol tiene las cuatro secciones", () => {
@@ -37,7 +31,7 @@ describe("contenido del instructivo", () => {
   it("cada archivo empieza con su titulo de nivel 1 y tiene uno solo", () => {
     for (const [language, sections] of Object.entries(HELP_CONTENT)) {
       for (const [section, markdown] of Object.entries(sections)) {
-        const body = withoutCommentsOrCode(markdown);
+        const body = stripCommentsAndCode(markdown);
         expect(body.startsWith("# "), `${language}/${section}.md`).toBe(true);
         expect(body.match(/^# /gm), `${language}/${section}.md`).toHaveLength(1);
       }
@@ -89,6 +83,36 @@ describe("getHelpSection", () => {
       language: "es",
     });
     expect(getHelpSection("introduccion", "pt", content).language).toBe("es");
+  });
+});
+
+describe("getHelpSectionTitle", () => {
+  it("devuelve el titulo `#`, salteando comentarios y bloques de codigo", () => {
+    const markdown = [
+      "<!-- # nota para quien edita -->",
+      "",
+      "# Tiempo real ##",
+      "",
+      "## Seleccion de variables",
+      "",
+      "```bash",
+      "# un comentario",
+      "```",
+    ].join("\n");
+    expect(getHelpSectionTitle(markdown)).toBe("Tiempo real");
+  });
+
+  it("sin titulo devuelve undefined", () => {
+    expect(getHelpSectionTitle("## Solo un subtitulo")).toBeUndefined();
+    expect(getHelpSectionTitle("#sin espacio")).toBeUndefined();
+  });
+
+  it("todas las secciones reales tienen titulo", () => {
+    for (const sections of Object.values(HELP_CONTENT)) {
+      for (const markdown of Object.values(sections)) {
+        expect(getHelpSectionTitle(markdown)).toBeTruthy();
+      }
+    }
   });
 });
 
