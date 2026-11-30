@@ -108,6 +108,13 @@
     "axisY": "Y axis",
     "ariaXY": "Chart of {{y}} as a function of {{x}}"
   },
+  "photos": {
+    "pending": "Photo pending authorization",
+    "controlRoom": {
+      "alt": "RA-0 reactor control room",
+      "caption": "Control room · RA-0"
+    }
+  },
   "footer": {
     "version": "SSE-330 v1.0.0",
     "readOnly": "RA-0 · Read-only system"

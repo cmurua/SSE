@@ -1,0 +1,45 @@
+{
+  "hero": {
+    "kicker": "RA-0 · UNC · FCEFyN",
+    "title": "Teaching support system",
+    "subtitle": "RA-0 nuclear reactor",
+    "lead": "Visualization of operating variables for education and training. Read-only system."
+  },
+  "cards": {
+    "label": "Sections",
+    "open": "Open",
+    "realtime": {
+      "title": "Real-time operation",
+      "description": "Live reactor variables while SERMO is active."
+    },
+    "historicals": {
+      "title": "Browse historical data",
+      "description": "Past operations, filtered by date, ID or name."
+    },
+    "help": {
+      "title": "Help",
+      "description": "User manual and step-by-step guide."
+    },
+    "about": {
+      "title": "About RA-0",
+      "description": "Information about the research reactor."
+    }
+  },
+  "stats": {
+    "label": "System data",
+    "variables": {
+      "title": "Monitored variables",
+      "hint": "signals in the reactor catalog"
+    },
+    "operations": {
+      "title": "Recorded operations",
+      "hint": "available historical records"
+    },
+    "sampling": {
+      "title": "Sampling rate",
+      "hint": "continuous acquisition under SERMO"
+    },
+    "loading": "Loading...",
+    "error": "The data could not be retrieved."
+  }
+}

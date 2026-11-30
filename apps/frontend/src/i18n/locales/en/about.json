@@ -1,0 +1,46 @@
+{
+  "title": "About RA-0",
+  "intro": {
+    "kicker": "About the reactor",
+    "heading": "RA-0 Nuclear Research Reactor",
+    "reactor": "The RA-0 is the nuclear research reactor of the Universidad Nacional de Córdoba, at the Facultad de Ciencias Exactas, Físicas y Naturales. It is used to train undergraduate and graduate students and for practical sessions and experiments.",
+    "system": "This system (SSE) gives students a live view and a historical archive of the reactor's operating variables during practical sessions and experiments, without allowing any kind of control over the plant."
+  },
+  "facts": {
+    "title": "Technical data",
+    "pending": "To be confirmed",
+    "pendingNote": "The technical data will be published once RA-0 staff have validated it.",
+    "items": {
+      "type": {
+        "label": "Type"
+      },
+      "power": {
+        "label": "Rated power"
+      },
+      "fuel": {
+        "label": "Fuel"
+      },
+      "moderator": {
+        "label": "Moderator"
+      },
+      "coolant": {
+        "label": "Coolant"
+      },
+      "firstCriticality": {
+        "label": "First criticality"
+      },
+      "location": {
+        "label": "Location",
+        "value": "FCEFyN · Ciudad Universitaria, Córdoba"
+      },
+      "operator": {
+        "label": "Operator",
+        "value": "Universidad Nacional de Córdoba"
+      }
+    }
+  },
+  "teaching": {
+    "title": "Teaching uses",
+    "pending": "They will be published once RA-0 staff have validated them."
+  }
+}

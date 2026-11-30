@@ -64,9 +64,11 @@ Un archivo por idioma y por funcionalidad, en
 |---|---|
 | `common` | Lo compartido: nombre de la app, navegacion, SERMO, pie de pagina, y el visor de operaciones y el grafico, que usan Tiempo Real e Historicos por igual. |
 | `auth` | Login. Vacio hasta que exista la pantalla. |
+| `home` | Pantalla de Inicio (tarea 6.4). |
 | `realtime` | Pantalla de Tiempo Real. |
 | `historicals` | Listado y detalle de operaciones. |
 | `help` | Pantalla de Ayuda. El instructivo en si va en Markdown (`src/content/help/<idioma>/`, tarea 6.2). |
+| `about` | "Conozca el RA-0" (tarea 6.4): presentacion, ficha tecnica y lineas de uso didactico. |
 | `variables` | Nombres de las senales y sus grupos. Se suma en la tarea 7.4. |
 
 Cada componente pide su namespace (`useTranslation("historicals")`) y las

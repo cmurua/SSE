@@ -1,0 +1,45 @@
+{
+  "hero": {
+    "kicker": "RA-0 · UNC · FCEFyN",
+    "title": "Sistema de apoio ao ensino",
+    "subtitle": "Reator nuclear RA-0",
+    "lead": "Visualização de variáveis operacionais para fins educacionais e de capacitação. Sistema somente leitura."
+  },
+  "cards": {
+    "label": "Seções",
+    "open": "Abrir",
+    "realtime": {
+      "title": "Operação em tempo real",
+      "description": "Variáveis do reator ao vivo quando o SERMO está ativo."
+    },
+    "historicals": {
+      "title": "Consultar históricos",
+      "description": "Operações anteriores, com filtros por data, ID ou nome."
+    },
+    "help": {
+      "title": "Ajuda",
+      "description": "Manual do usuário e guia passo a passo."
+    },
+    "about": {
+      "title": "Conheça o RA-0",
+      "description": "Informações sobre o reator de pesquisa."
+    }
+  },
+  "stats": {
+    "label": "Dados do sistema",
+    "variables": {
+      "title": "Variáveis monitoradas",
+      "hint": "sinais do catálogo do reator"
+    },
+    "operations": {
+      "title": "Operações registradas",
+      "hint": "históricos disponíveis"
+    },
+    "sampling": {
+      "title": "Frequência de amostragem",
+      "hint": "aquisição contínua sob SERMO"
+    },
+    "loading": "Carregando...",
+    "error": "Não foi possível obter o dado."
+  }
+}

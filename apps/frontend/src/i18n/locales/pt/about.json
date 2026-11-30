@@ -1,0 +1,46 @@
+{
+  "title": "Conheça o RA-0",
+  "intro": {
+    "kicker": "Sobre o reator",
+    "heading": "Reator Nuclear de Pesquisa RA-0",
+    "reactor": "O RA-0 é o reator nuclear de pesquisa da Universidad Nacional de Córdoba, na Facultad de Ciencias Exactas, Físicas y Naturales. É utilizado na formação de estudantes de graduação e pós-graduação e em aulas práticas e experimentos.",
+    "system": "Este sistema (SSE) oferece aos estudantes uma visão ao vivo e um arquivo histórico das variáveis operacionais do reator durante aulas práticas e experimentos, sem permitir nenhum tipo de controle sobre a planta."
+  },
+  "facts": {
+    "title": "Ficha técnica",
+    "pending": "A confirmar",
+    "pendingNote": "Os dados técnicos serão publicados quando forem validados pela equipe do RA-0.",
+    "items": {
+      "type": {
+        "label": "Tipo"
+      },
+      "power": {
+        "label": "Potência nominal"
+      },
+      "fuel": {
+        "label": "Combustível"
+      },
+      "moderator": {
+        "label": "Moderador"
+      },
+      "coolant": {
+        "label": "Refrigerante"
+      },
+      "firstCriticality": {
+        "label": "Primeira criticidade"
+      },
+      "location": {
+        "label": "Localização",
+        "value": "FCEFyN · Ciudad Universitaria, Córdoba"
+      },
+      "operator": {
+        "label": "Operador",
+        "value": "Universidad Nacional de Córdoba"
+      }
+    }
+  },
+  "teaching": {
+    "title": "Linhas de uso didático",
+    "pending": "Serão publicadas quando forem validadas pela equipe do RA-0."
+  }
+}

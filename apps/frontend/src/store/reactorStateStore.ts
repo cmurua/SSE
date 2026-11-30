@@ -125,5 +125,11 @@ export const reactorStateStore = {
 };
 
 export function useReactorStateStore(): ReactorStateSnapshot {
-  return useSyncExternalStore(reactorStateStore.subscribe, reactorStateStore.getSnapshot);
+  // El tercer argumento (snapshot "de servidor") permite renderizar con
+  // react-dom/server, que es como se prueban las pantallas (no hay jsdom).
+  return useSyncExternalStore(
+    reactorStateStore.subscribe,
+    reactorStateStore.getSnapshot,
+    reactorStateStore.getSnapshot,
+  );
 }
