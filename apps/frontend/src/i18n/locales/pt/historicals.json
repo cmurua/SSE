@@ -9,7 +9,8 @@
       "qPlaceholder": "OP-... ou nome",
       "apply": "Aplicar filtros",
       "clear": "Limpar",
-      "rangeError": "\"De\" não pode ser posterior a \"Até\"."
+      "rangeError": "\"De\" não pode ser posterior a \"Até\".",
+      "futureError": "As datas não podem ser posteriores a hoje."
     },
     "showing": "Mostrando <n>{{first}}-{{last}}</n> de <n>{{total}}</n> operações.",
     "showingNone": "Não há operações para mostrar.",

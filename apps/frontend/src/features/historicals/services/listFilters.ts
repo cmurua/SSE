@@ -38,6 +38,21 @@ export interface HistoricalsListLocationState {
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+/** El dia de hoy (AAAA-MM-DD) en la zona de las operaciones. Es el maximo de
+ *  los filtros de fecha: el listado solo tiene operaciones cerradas, asi que
+ *  buscar en el futuro no tiene sentido. Se toma en hora de Cordoba y no la
+ *  del navegador porque en esa zona interpreta el backend `from` y `to`. */
+export function todayInOperationZone(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: OPERATION_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
 /** "2026-02-30" o "2026-13-01" no son dias: el backend responderia 422. */
 function parseDay(raw: string | null): string | null {
   if (raw === null) return null;
@@ -67,11 +82,17 @@ function parsePage(raw: string | null): number {
 
 /** Filtros a partir de la URL. Lo que no es valido se descarta en vez de
  *  mandarlo: una URL editada a mano no puede terminar en un 422 que
- *  "Reintentar" nunca va a arreglar. Si `from` es posterior a `to`, se
- *  descarta el rango entero, porque no se sabe cual de los dos esta mal. */
-export function parseListParams(search: URLSearchParams): ListFilters {
-  let from = parseDay(search.get("from"));
-  let to = parseDay(search.get("to"));
+ *  "Reintentar" nunca va a arreglar. Una fecha posterior a hoy tambien se
+ *  descarta, como una invalida: el calendario no deja elegirla y un link
+ *  armado a mano no tiene por que mostrarla. Si `from` es posterior a `to`,
+ *  se descarta el rango entero, porque no se sabe cual de los dos esta mal. */
+export function parseListParams(
+  search: URLSearchParams,
+  today: string = todayInOperationZone(),
+): ListFilters {
+  const notFuture = (day: string | null) => (day !== null && day > today ? null : day);
+  let from = notFuture(parseDay(search.get("from")));
+  let to = notFuture(parseDay(search.get("to")));
   if (from !== null && to !== null && from > to) {
     from = null;
     to = null;

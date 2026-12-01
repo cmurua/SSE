@@ -14,9 +14,12 @@ import {
   shownRange,
   toApiParams,
   toSearchParams,
+  todayInOperationZone,
 } from "./listFilters";
 
-const parse = (search: string) => parseListParams(new URLSearchParams(search));
+// "Hoy" fijo, para que los tests no dependan de la fecha en que corren.
+const TODAY = "2026-12-01";
+const parse = (search: string) => parseListParams(new URLSearchParams(search), TODAY);
 
 describe("parseListParams", () => {
   it("sin parametros no filtra y abre la pagina 1", () => {
@@ -47,6 +50,12 @@ describe("parseListParams", () => {
     expect(filters.q).toBe("x");
   });
 
+  it("descarta las fechas posteriores a hoy, como una invalida", () => {
+    expect(parse("?from=2027-01-01&to=2027-01-31")).toMatchObject({ from: null, to: null });
+    expect(parse("?from=2026-11-01&to=2026-12-02")).toMatchObject({ from: "2026-11-01", to: null });
+    expect(parse(`?from=${TODAY}&to=${TODAY}`)).toMatchObject({ from: TODAY, to: TODAY });
+  });
+
   it("acepta un rango de un solo dia", () => {
     expect(parse("?from=2026-04-01&to=2026-04-01").from).toBe("2026-04-01");
   });
@@ -62,6 +71,14 @@ describe("parseListParams", () => {
     expect(parse("?q=%20%20%20").q).toBeNull();
     expect(parse("?q=OP%00-1").q).toBe("OP-1");
     expect(parse(`?q=${"a".repeat(150)}`).q).toHaveLength(MAX_QUERY_LENGTH);
+  });
+});
+
+describe("todayInOperationZone", () => {
+  it("es el dia en Cordoba, no en UTC ni en la zona del navegador", () => {
+    // 01:30 UTC del 2 de diciembre son las 22:30 del 1 en Cordoba (UTC-3).
+    expect(todayInOperationZone(new Date("2026-12-02T01:30:00Z"))).toBe("2026-12-01");
+    expect(todayInOperationZone(new Date("2026-12-02T03:00:00Z"))).toBe("2026-12-02");
   });
 });
 

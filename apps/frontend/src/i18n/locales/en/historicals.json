@@ -9,7 +9,8 @@
       "qPlaceholder": "OP-... or name",
       "apply": "Apply filters",
       "clear": "Clear",
-      "rangeError": "\"From\" cannot be after \"To\"."
+      "rangeError": "\"From\" cannot be after \"To\".",
+      "futureError": "Dates cannot be later than today."
     },
     "showing": "Showing <n>{{first}}-{{last}}</n> of <n>{{total}}</n> operations.",
     "showingNone": "No operations to show.",
