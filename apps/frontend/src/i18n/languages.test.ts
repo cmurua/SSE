@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectLanguage, toLanguage } from "./languages";
+import { LANGUAGES, LANGUAGE_NAMES, detectLanguage, toLanguage } from "./languages";
 
 describe("toLanguage", () => {
   it("toma el idioma base de una etiqueta con region", () => {
@@ -32,5 +32,12 @@ describe("detectLanguage", () => {
   it("si nada sirve, espanol", () => {
     expect(detectLanguage({ stored: null, browser: [] })).toBe("es");
     expect(detectLanguage({ stored: null, browser: ["de-DE", "fr"] })).toBe("es");
+  });
+});
+
+describe("LANGUAGE_NAMES", () => {
+  it("cada idioma tiene su nombre, escrito en ese idioma", () => {
+    expect(Object.keys(LANGUAGE_NAMES).sort()).toEqual([...LANGUAGES].sort());
+    expect(LANGUAGE_NAMES).toEqual({ es: "Español", en: "English", pt: "Português" });
   });
 });

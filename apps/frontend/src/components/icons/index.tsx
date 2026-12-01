@@ -140,6 +140,10 @@ export const IChevronR = (p: IconProps) => (
   <Icon {...p} d={<polyline points="9 6 15 12 9 18" />} />
 );
 
+export const IChevronD = (p: IconProps) => (
+  <Icon {...p} d={<polyline points="6 9 12 15 18 9" />} />
+);
+
 export const IChevronL = (p: IconProps) => (
   <Icon {...p} d={<polyline points="15 6 9 12 15 18" />} />
 );

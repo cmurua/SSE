@@ -1,12 +1,14 @@
 // Layout: header verde + nav + footer institucional. Puerto directo de
 // Shell.jsx del prototipo (misma estructura y clases), con react-router
 // <Outlet/> en vez de children por prop y <NavLink> en vez de onNav().
-// El indicador SERMO vive en su propio archivo (SermoIndicator.tsx).
+// El indicador SERMO vive en su propio archivo (SermoIndicator.tsx) y el
+// selector de idioma en components/ui/LanguageSelector.tsx (tarea 7.2).
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuthContext } from "./providers/authContext";
 import { SermoIndicator } from "./SermoIndicator";
 import { IHelp, ILogOut } from "@/components/icons";
+import { LanguageSelector } from "@/components/ui/LanguageSelector";
 
 const NAV_ITEMS = [
   { to: "/realtime", labelKey: "nav.realtime" },
@@ -51,6 +53,7 @@ export function AppShell() {
 
           <div className="flex items-center gap-5">
             <SermoIndicator />
+            <LanguageSelector variant="menu" />
             {user && (
               <div className="hidden md:flex items-center gap-2 text-[13px]">
                 <span className="text-white/85">

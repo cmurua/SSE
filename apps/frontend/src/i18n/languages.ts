@@ -5,6 +5,15 @@
 export const LANGUAGES = ["es", "en", "pt"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
+// Nombre de cada idioma en ese mismo idioma, como se muestra en el selector
+// (tarea 7.2). No se traduce: quien no entiende el idioma actual tiene que
+// poder reconocer el suyo.
+export const LANGUAGE_NAMES: Record<Language, string> = {
+  es: "Español",
+  en: "English",
+  pt: "Português",
+};
+
 // Idioma por defecto y de respaldo: el de las claves de referencia.
 export const DEFAULT_LANGUAGE: Language = "es";
 
