@@ -118,5 +118,9 @@
   "footer": {
     "version": "SSE-330 v1.0.0",
     "readOnly": "RA-0 · Read-only system"
+  },
+  "language": {
+    "label": "Language",
+    "current": "Language: {{name}} ({{code}})"
   }
 }
