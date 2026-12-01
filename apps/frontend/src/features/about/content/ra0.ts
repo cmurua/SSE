@@ -9,6 +9,10 @@
 //   [OIEA]   Research Reactor Database del OIEA, ficha RA-0 (codigo AR0003).
 //   [NOTA]   Argentina.gob.ar, "RA-0, el reactor multifacetico que encontro su
 //            lugar en el ambito universitario" (23/08/2023).
+//   [ARN]    Boletin Oficial: Resolucion ARN 370/2021 (13/10/2021, el RA-0 pasa
+//            a "Fuera de Servicio" desde el 10/10/2021) y Resolucion ARN 2/2023
+//            (12/01/2023, rectifica la 171/22, que otorgo en abril de 2022 la
+//            Licencia de Parada Prolongada).
 //
 // Si aparece un dato mejor, se corrige el texto en los tres about.json y se
 // anota aca de donde sale.
@@ -46,13 +50,15 @@ export const RA0_FACTS: readonly string[] = [
 ];
 
 /** Linea de tiempo: about.json history.items.<id>.when y .text. Sale de la
- *  [NOTA], salvo 1965, que es el ano del [OIEA]. */
+ *  [NOTA], salvo 1965, que es el ano del [OIEA], y 2021 y hoy, que salen de
+ *  las resoluciones de la [ARN]. */
 export const RA0_HISTORY: readonly string[] = [
   "constituyentes",
   "agreement",
   "cordoba",
   "lima",
   "return",
+  "outOfService",
   "today",
 ];
 

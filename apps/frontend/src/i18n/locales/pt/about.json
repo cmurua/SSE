@@ -26,7 +26,7 @@
   "intro": {
     "title": "O que é",
     "reactor": "O RA-0 é o reator nuclear de pesquisa da Universidad Nacional de Córdoba, na Facultad de Ciencias Exactas, Físicas y Naturales. É utilizado na formação de estudantes de graduação e pós-graduação e em aulas práticas e experimentos.",
-    "core": "É um conjunto crítico que opera a uma potência da ordem de 1 W, tão baixa que o núcleo não precisa de refrigeração. O combustível fica disposto em forma de coroa circular entre dois tanques concêntricos de alumínio cheios de água, que atua como moderador, e é cercado por um refletor de grafite.",
+    "core": "É um conjunto crítico projetado para operar a uma potência da ordem de 1 W, tão baixa que o núcleo não precisa de refrigeração. O combustível fica disposto em forma de coroa circular entre dois tanques concêntricos de alumínio cheios de água, que atua como moderador, e é cercado por um refletor de grafite.",
     "system": "Este sistema (SSE) oferece aos estudantes uma visão ao vivo e um arquivo histórico das variáveis operacionais do reator durante aulas práticas e experimentos, sem permitir nenhum tipo de controle sobre a planta."
   },
   "facts": {
@@ -101,9 +101,13 @@
         "when": "1992",
         "text": "O núcleo volta a Córdoba e o RA-0 retoma a formação de profissionais."
       },
+      "outOfService": {
+        "when": "2021",
+        "text": "A ARN não renova a licença de operação e, a partir de 10 de outubro, o RA-0 fica fora de serviço até concluir a revisão de segurança e as melhorias pendentes."
+      },
       "today": {
         "when": "Hoje",
-        "text": "É um dos dois reatores universitários em operação no país, junto com o RA-4 de Rosário."
+        "text": "Possui uma Licença de Parada Prolongada, concedida pela ARN em abril de 2022: não está operando."
       }
     }
   },
@@ -136,5 +140,10 @@
       "theses": "Orientação de teses, trabalhos de conclusão e estágios profissionais supervisionados.",
       "technicalSchools": "Trabalhos com as escolas técnicas Roca e Villada."
     }
+  },
+  "location": {
+    "alt": "Mapa da Ciudad Universitaria, em Córdoba, com a localização do RA-0 marcada na Faculdade de Ciências Exatas, Físicas e Naturais",
+    "address": "Ciudad Universitaria · Av. Vélez Sarsfield 1600, Córdoba",
+    "attribution": "© colaboradores do OpenStreetMap"
   }
 }

@@ -56,6 +56,14 @@ describe("AboutPage", () => {
     expect(text(html)).toContain("Sistemas de parada independientes");
   });
 
+  it("muestra el mapa con la ubicacion, la direccion y la atribucion de OpenStreetMap", () => {
+    const map = /data-location="map"[^>]*>(.*?)<\/figure>/.exec(html)?.[1] ?? "";
+    expect(map).toMatch(/<img[^>]*alt="Mapa de Ciudad Universitaria[^"]*"/);
+    expect(text(map)).toContain("Av. Vélez Sarsfield 1600");
+    expect(text(map)).toContain("OpenStreetMap");
+    expect(map).not.toContain("href=");
+  });
+
   it("no cita fuentes ni muestra operador ni ubicacion", () => {
     expect(html).not.toContain('data-section="sources"');
     expect(html).not.toMatch(/data-fact="(operator|location)"/);
@@ -80,6 +88,9 @@ describe("AboutPage", () => {
     const items = [...html.matchAll(/data-history="([^"]+)"/g)].map(([, id]) => id);
     expect(items).toEqual([...RA0_HISTORY]);
     expect(text(html)).toContain("El 23 de agosto llega a crítico en Córdoba.");
+    // Desde 2021 esta fuera de servicio (Resolucion ARN 370/2021).
+    expect(items.slice(-2)).toEqual(["outOfService", "today"]);
+    expect(text(html)).toContain("no está operando");
   });
 
   it("muestra la mision con el equipamiento, las lineas de trabajo y los servicios", () => {

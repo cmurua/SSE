@@ -9,7 +9,7 @@
 // (en la pantalla no se citan); los textos, en about.json.
 import { useTranslation } from "react-i18next";
 import { Photo } from "@/components/ui/Photo";
-import { RA0_PHOTOS } from "@/content/photos";
+import { RA0_LOCATION_MAP, RA0_PHOTOS } from "@/content/photos";
 import {
   RA0_FACTS,
   RA0_HIGHLIGHTS,
@@ -87,6 +87,18 @@ export function AboutPage() {
             <p>{t("intro.core")}</p>
             <p>{t("intro.system")}</p>
           </div>
+          <figure className="mt-5" data-location="map">
+            <img
+              src={RA0_LOCATION_MAP}
+              alt={t("location.alt")}
+              loading="lazy"
+              className="w-full rounded-lg border border-line"
+            />
+            <figcaption className="mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1 text-[11px] text-muted">
+              <span>{t("location.address")}</span>
+              <span>{t("location.attribution")}</span>
+            </figcaption>
+          </figure>
         </section>
 
         <section className="col-span-12 lg:col-span-6 card card-pad" data-section="facts">
@@ -105,7 +117,7 @@ export function AboutPage() {
       {/* 3. Historia */}
       <section className="card card-pad" data-section="history">
         <h3 className={kickerClass + " mb-5"}>{t("history.title")}</h3>
-        <ol className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-x-5 gap-y-6">
+        <ol className="grid grid-cols-1 md:grid-cols-4 xl:grid-cols-7 gap-x-5 gap-y-6">
           {RA0_HISTORY.map((id) => (
             <li
               key={id}
