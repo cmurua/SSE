@@ -115,7 +115,7 @@ export function HomePage() {
   );
 }
 
-/** Estado de SERMO, con los mismos textos que el indicador del header. */
+/** Estado del reactor, con los mismos textos que el indicador del header. */
 function SermoChip() {
   const { t } = useTranslation("common");
   const model = describeSermo(useReactorState());
@@ -124,7 +124,7 @@ function SermoChip() {
     <span className="chip" title={t(model.hintKey)} data-sermo={model.tone}>
       <span className={"w-2 h-2 rounded-full " + SERMO_DOT[model.tone]} aria-hidden="true" />
       <span className="font-mono text-[11px] uppercase tracking-wider">
-        {t("sermo.label")} · {t(model.statusKey)}
+        {t("sermo.reactor")} · {t(model.statusKey)}
       </span>
     </span>
   );

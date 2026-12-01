@@ -13,18 +13,15 @@
     "welcome": "Bem-vindo"
   },
   "sermo": {
-    "label": "SERMO",
-    "on": "ON",
-    "off": "OFF",
-    "unknown": "--",
+    "reactor": "Reator",
     "status": {
-      "operating": "OPERAÇÃO",
+      "operating": "EM OPERAÇÃO",
       "stopped": "PARADO",
       "disconnected": "SEM CONEXÃO",
       "connecting": "CONECTANDO"
     },
     "hint": {
-      "operating": "O reator está em modo OPERAÇÃO",
+      "operating": "O reator está em operação",
       "stopped": "O reator está parado",
       "serverLost": "Sem conexão com o servidor: não se sabe se o reator está operando",
       "signalLost": "O servidor não recebe o sinal do reator: não se sabe se está operando",

@@ -112,7 +112,7 @@ describe("HomePage", () => {
     expect(stat(html, "sampling")).toContain('data-state="ready"');
   });
 
-  describe("estado de SERMO, con los textos del indicador del header", () => {
+  describe("estado del reactor, con los textos del indicador del header", () => {
     afterEach(() => reactorStateStore.reset());
 
     function liveState(sermo: boolean): ReactorState {
@@ -126,8 +126,8 @@ describe("HomePage", () => {
     }
 
     it.each([
-      [true, "on", "SERMO · OPERACIÓN"],
-      [false, "off", "SERMO · DETENIDO"],
+      [true, "on", "Reactor · EN OPERACIÓN"],
+      [false, "off", "Reactor · DETENIDO"],
     ])("con sermo=%s muestra %s", (sermo, tone, label) => {
       reactorStateStore.setConnection("open");
       reactorStateStore.setLiveState(liveState(sermo));
@@ -140,14 +140,14 @@ describe("HomePage", () => {
       // Sin sesion ni WebSocket el store queda en su estado inicial.
       const html = renderHome();
       expect(html).toContain('data-sermo="lost"');
-      expect(text(html)).toContain("SERMO · SIN CONEXIÓN");
+      expect(text(html)).toContain("Reactor · SIN CONEXIÓN");
     });
 
     it("mientras conecta lo dice", () => {
       reactorStateStore.setConnection("connecting");
       const html = renderHome();
       expect(html).toContain('data-sermo="pending"');
-      expect(text(html)).toContain("SERMO · CONECTANDO");
+      expect(text(html)).toContain("Reactor · CONECTANDO");
     });
   });
 

@@ -13,10 +13,7 @@
     "welcome": "Welcome"
   },
   "sermo": {
-    "label": "SERMO",
-    "on": "ON",
-    "off": "OFF",
-    "unknown": "--",
+    "reactor": "Reactor",
     "status": {
       "operating": "OPERATING",
       "stopped": "STOPPED",
@@ -24,7 +21,7 @@
       "connecting": "CONNECTING"
     },
     "hint": {
-      "operating": "The reactor is OPERATING",
+      "operating": "The reactor is operating",
       "stopped": "The reactor is stopped",
       "serverLost": "No connection to the server: reactor state unknown",
       "signalLost": "The server is not receiving the reactor signal: state unknown",

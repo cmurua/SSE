@@ -5,6 +5,8 @@
 //     Ahora lo decide useReactorState y el indicador solo lo muestra.
 //   - Suma "sin conexion", que el prototipo no tenia: perder el servidor o la
 //     senal del reactor NO es "detenido" (ver store/reactorStateStore.ts).
+//   - Muestra solo el estado, sin "SERMO · ON": el nombre de la senal no le
+//     dice nada a quien no conoce el reactor (tarea 7.3).
 import { useTranslation } from "react-i18next";
 import { useReactorState } from "@/features/realtime/hooks/useReactorState";
 import { describeSermo, type SermoTone } from "./sermoIndicatorModel";
@@ -37,11 +39,6 @@ export function SermoIndicator() {
           }
         />
         <span className={"relative w-2.5 h-2.5 rounded-full " + classes.dot} />
-      </span>
-      {/* En pantallas chicas queda el punto y el estado, que es lo que
-          distingue los tres casos. */}
-      <span className="hidden sm:inline text-[11px] font-mono uppercase tracking-wider text-white/85">
-        {t("sermo.label")} · {t(model.signalKey)}
       </span>
       <span className={"text-[11px] font-semibold " + classes.status}>{t(model.statusKey)}</span>
     </div>
