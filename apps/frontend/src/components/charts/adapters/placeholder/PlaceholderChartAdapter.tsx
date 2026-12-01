@@ -130,7 +130,7 @@ function PlaceholderChart(
   }));
 
   return (
-    <div ref={ref} className="card overflow-hidden">
+    <div ref={ref} className="card overflow-hidden" data-panel="chart">
       {(title || shown.length > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3 border-b border-line">
           {title && <div className="text-sm font-semibold">{title}</div>}

@@ -293,7 +293,7 @@ interface StatusCardProps {
 // .card-pad se declara despues de las utilidades y les gana (ver globals.css).
 function StatusCard({ icon, iconClassName, eyebrow, title, lead, children }: StatusCardProps) {
   return (
-    <div className="card card-pad !py-16 flex flex-col items-center text-center">
+    <div className="card card-pad !py-16 flex flex-col items-center text-center" data-panel="status">
       <div
         className={"w-16 h-16 rounded-full flex items-center justify-center mb-4 " + iconClassName}
       >

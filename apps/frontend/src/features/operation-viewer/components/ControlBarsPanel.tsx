@@ -41,7 +41,7 @@ export function ControlBarsPanel({ catalog, snapshot, compact = false }: Control
   if (bars.length === 0 && moderator === undefined) return null;
 
   return (
-    <section className="card overflow-hidden" aria-label={t("viewer.controlBars.title")}>
+    <section className="card overflow-hidden" aria-label={t("viewer.controlBars.title")} data-panel="control-bars">
       <div className="flex items-center justify-between px-4 py-2.5 border-b border-line">
         <div className="flex items-baseline gap-2">
           <span className="font-semibold text-[13px]">{t("viewer.controlBars.title")}</span>

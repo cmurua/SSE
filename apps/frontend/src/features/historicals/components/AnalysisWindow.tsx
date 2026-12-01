@@ -65,7 +65,7 @@ export function AnalysisWindow({
   const minutes = (seconds: number) => formatMinutes(seconds, i18n.language);
 
   return (
-    <div className="card card-pad" data-testid="analysis-window">
+    <div className="card card-pad" data-testid="analysis-window" data-panel="analysis-window">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 mb-3">
         <IFilter size={14} className="text-muted self-center" />
         <div className="font-semibold text-[13px]">{t("detail.window.title")}</div>

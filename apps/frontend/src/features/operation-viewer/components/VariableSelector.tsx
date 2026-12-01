@@ -135,6 +135,7 @@ export function VariableSelector({
                   onClick={() => toggle(variable.id)}
                   disabled={disabled}
                   aria-pressed={selected}
+                  data-variable={variable.id}
                   title={
                     disabled
                       ? t("viewer.variables.limitReached", { max: MAX_SELECTED_VARIABLES })

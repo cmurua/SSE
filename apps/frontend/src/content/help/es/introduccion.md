@@ -111,27 +111,35 @@ El servidor controla la inactividad por su lado. Si la computadora se
 suspende o se cierra el navegador, al volver pasados los 5 minutos hay que
 ingresar de nuevo.
 
-## Estado del reactor (SERMO)
+## Estado del reactor
 
-SERMO es la señal del reactor que indica si está en modo OPERACIÓN. El
-indicador de la barra superior muestra su estado en todo momento, en
-cualquier pantalla:
+El indicador de la barra superior muestra en todo momento, en cualquier
+pantalla, si el reactor está en operación:
 
-![Indicador SERMO en la barra superior, con el reactor en operación](../img/introduccion-sermo.png)
+![Barra superior con el indicador del estado del reactor en operación](../img/introduccion-estado-reactor.png)
 
-- **`SERMO · ON` — OPERACIÓN** (punto verde que late): hay una operación en
-  curso. Tiempo Real muestra los datos en vivo.
-- **`SERMO · OFF` — DETENIDO** (punto gris que late): el reactor no está en
-  operación. Tiempo Real no está disponible; las operaciones anteriores se
-  consultan en Históricos.
-- **`SERMO · --` — SIN CONEXIÓN** (punto ámbar quieto): el sistema
-  no sabe en qué estado está el reactor. Puede ser porque se perdió la
-  conexión con el servidor o porque el servidor dejó de recibir la señal del
-  reactor; al pasar el mouse sobre el indicador se ve cuál de las dos. **No
-  significa que el reactor esté detenido.** El sistema reintenta solo y el
-  indicador se actualiza en cuanto vuelve la señal.
-- **`SERMO · --` — CONECTANDO** (punto gris quieto): el sistema está
-  consultando el estado del reactor. Aparece unos instantes al abrir el SSE.
+- **EN OPERACIÓN** (punto verde que late): hay una operación en curso.
+  Tiempo Real muestra los datos en vivo.
+- **DETENIDO** (punto gris que late): el reactor no está en operación.
+  Tiempo Real no está disponible; las operaciones anteriores se consultan en
+  Históricos.
+- **SIN CONEXIÓN** (punto ámbar quieto): el sistema no sabe en qué estado
+  está el reactor. Puede ser porque se perdió la conexión con el servidor o
+  porque el servidor dejó de recibir la señal del reactor; al pasar el mouse
+  sobre el indicador se ve cuál de las dos. **No significa que el reactor
+  esté detenido.** El sistema reintenta solo y el indicador se actualiza en
+  cuanto vuelve la señal.
+- **CONECTANDO** (punto gris quieto): el sistema está consultando el estado
+  del reactor. Aparece unos instantes al abrir el SSE.
 
 El indicador se actualiza solo, sin recargar la página. El punto late cuando
-la señal está al día; si queda quieto, no hay datos del reactor.
+la señal está al día; si queda quieto, no hay datos del reactor. El estado
+sale de SERMO, la señal con la que el reactor avisa que está en modo
+OPERACIÓN (ver el Glosario).
+
+## Idioma
+
+El SSE está en español, inglés y portugués. Para cambiar de idioma, use el
+botón con la bandera, a la derecha del indicador del reactor: el cambio se
+aplica en el momento, sin recargar la página, y se recuerda para la próxima
+vez.
