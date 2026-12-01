@@ -142,8 +142,12 @@
     }
   },
   "location": {
+    "title": "Location",
     "alt": "Map of Ciudad Universitaria, Córdoba, with the location of the RA-0 marked at the Faculty of Exact, Physical and Natural Sciences",
-    "address": "Ciudad Universitaria · Av. Vélez Sarsfield 1600, Córdoba",
+    "place": "Faculty of Exact, Physical and Natural Sciences",
+    "campus": "Ciudad Universitaria",
+    "street": "Av. Vélez Sarsfield 1600",
+    "city": "Córdoba, Argentina",
     "attribution": "© OpenStreetMap contributors"
   }
 }

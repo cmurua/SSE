@@ -142,8 +142,12 @@
     }
   },
   "location": {
+    "title": "Ubicación",
     "alt": "Mapa de Ciudad Universitaria, en Córdoba, con la ubicación del RA-0 marcada en la Facultad de Ciencias Exactas, Físicas y Naturales",
-    "address": "Ciudad Universitaria · Av. Vélez Sarsfield 1600, Córdoba",
+    "place": "Facultad de Ciencias Exactas, Físicas y Naturales",
+    "campus": "Ciudad Universitaria",
+    "street": "Av. Vélez Sarsfield 1600",
+    "city": "Córdoba, Argentina",
     "attribution": "© colaboradores de OpenStreetMap"
   }
 }

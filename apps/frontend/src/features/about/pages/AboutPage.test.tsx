@@ -35,7 +35,7 @@ const sectionOrder = (html: string) =>
 describe("AboutPage", () => {
   const html = renderToStaticMarkup(<AboutPage />);
 
-  it("se lee de arriba hacia abajo: foto y cifras, que es y ficha, historia, que se hace", () => {
+  it("se lee de arriba hacia abajo: foto y cifras, que es y ficha, historia, que se hace, ubicacion", () => {
     expect(sectionOrder(html)).toEqual([
       "hero",
       "intro",
@@ -44,6 +44,7 @@ describe("AboutPage", () => {
       "mission",
       "work-lines",
       "services",
+      "location",
     ]);
   });
 
@@ -56,12 +57,13 @@ describe("AboutPage", () => {
     expect(text(html)).toContain("Sistemas de parada independientes");
   });
 
-  it("muestra el mapa con la ubicacion, la direccion y la atribucion de OpenStreetMap", () => {
-    const map = /data-location="map"[^>]*>(.*?)<\/figure>/.exec(html)?.[1] ?? "";
-    expect(map).toMatch(/<img[^>]*alt="Mapa de Ciudad Universitaria[^"]*"/);
-    expect(text(map)).toContain("Av. Vélez Sarsfield 1600");
-    expect(text(map)).toContain("OpenStreetMap");
-    expect(map).not.toContain("href=");
+  it("cierra con la ubicacion: el mapa, la direccion y la atribucion de OpenStreetMap", () => {
+    const card = /data-section="location"[^>]*>(.*?)<\/section>/.exec(html)?.[1] ?? "";
+    expect(card).toMatch(/<img[^>]*alt="Mapa de Ciudad Universitaria[^"]*"/);
+    expect(text(card)).toContain("Ubicación");
+    expect(text(card)).toContain("Av. Vélez Sarsfield 1600");
+    expect(text(card)).toContain("OpenStreetMap");
+    expect(card).not.toContain("href=");
   });
 
   it("no cita fuentes ni muestra operador ni ubicacion", () => {
