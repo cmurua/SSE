@@ -30,6 +30,7 @@ import {
   resultsStatus,
   shownRange,
   toSearchParams,
+  todayInOperationZone,
   type HistoricalsListLocationState,
   type ListFilters,
   type ResultsStatus,
@@ -133,11 +134,16 @@ function FiltersPanel({ applied, onApply }: FiltersPanelProps) {
   const [from, setFrom] = useState(applied.from ?? "");
   const [to, setTo] = useState(applied.to ?? "");
   const [q, setQ] = useState(applied.q ?? "");
+  const today = todayInOperationZone();
   const rangeError = from !== "" && to !== "" && from > to;
+  // El calendario no deja elegir una fecha futura (max), pero escribiendola a
+  // mano si se puede: se avisa y no se aplica.
+  const futureError = from > today || to > today;
+  const invalid = rangeError || futureError;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (rangeError) return;
+    if (invalid) return;
     // Filtros nuevos, pagina 1: la pagina en la que se estaba puede no
     // existir con el resultado nuevo.
     onApply({ from: from || null, to: to || null, q: normalizeQuery(q), page: 1 });
@@ -163,9 +169,9 @@ function FiltersPanel({ applied, onApply }: FiltersPanelProps) {
         name="from"
         className="mb-3"
         value={from}
-        max={to || undefined}
+        max={to !== "" && to < today ? to : today}
         onChange={(e) => setFrom(e.target.value)}
-        aria-invalid={rangeError || undefined}
+        aria-invalid={rangeError || from > today || undefined}
       />
       <Field
         label={t("list.filters.to")}
@@ -174,12 +180,13 @@ function FiltersPanel({ applied, onApply }: FiltersPanelProps) {
         className="mb-3"
         value={to}
         min={from || undefined}
+        max={today}
         onChange={(e) => setTo(e.target.value)}
-        aria-invalid={rangeError || undefined}
+        aria-invalid={rangeError || to > today || undefined}
       />
-      {rangeError && (
+      {invalid && (
         <p role="alert" className="text-bad text-[12px] -mt-1 mb-3">
-          {t("list.filters.rangeError")}
+          {t(futureError ? "list.filters.futureError" : "list.filters.rangeError")}
         </p>
       )}
       <Field
@@ -194,7 +201,7 @@ function FiltersPanel({ applied, onApply }: FiltersPanelProps) {
       />
 
       <div className="flex items-center gap-2">
-        <button type="submit" className="btn-dark flex-1" disabled={rangeError}>
+        <button type="submit" className="btn-dark flex-1" disabled={invalid}>
           {t("list.filters.apply")}
         </button>
         <button type="button" className="btn-ghost" onClick={clear}>

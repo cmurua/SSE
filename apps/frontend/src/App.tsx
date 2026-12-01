@@ -6,13 +6,21 @@ import { BrowserRouter } from "react-router-dom";
 import { AuthProvider } from "./app/providers/AuthProvider";
 import { QueryProvider } from "./app/providers/QueryProvider";
 import { AppRoutes } from "./app/routes";
+import { useDocumentTitle } from "./app/useDocumentTitle";
+
+/** Lo que necesita estar dentro del router: las rutas y el titulo de la
+ *  pestana, que depende de la ruta. */
+function RoutedApp() {
+  useDocumentTitle();
+  return <AppRoutes />;
+}
 
 export function App() {
   return (
     <QueryProvider>
       <AuthProvider>
         <BrowserRouter>
-          <AppRoutes />
+          <RoutedApp />
         </BrowserRouter>
       </AuthProvider>
     </QueryProvider>

@@ -2,20 +2,24 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import "@/i18n";
-import { RA0_FACTS, RA0_SERVICES, RA0_SOURCES, RA0_WORK_LINES } from "../content/ra0";
+import {
+  RA0_FACTS,
+  RA0_HIGHLIGHTS,
+  RA0_HISTORY,
+  RA0_SERVICES,
+  RA0_WORK_LINES,
+} from "../content/ra0";
 import { AboutPage } from "./AboutPage";
 
 const text = (html: string) => html.replace(/<[^>]+>/g, "");
 
-/** Etiqueta y valor de cada dato de la ficha (data-fact="id"). */
-function facts(html: string): Record<string, { label: string; value: string; pending: boolean }> {
-  const out: Record<string, { label: string; value: string; pending: boolean }> = {};
-  for (const [, id, body] of html.matchAll(/data-fact="([^"]+)"[^>]*>(.*?)<\/div>/g)) {
-    const dt = /<dt[^>]*>(.*?)<\/dt>/.exec(body)?.[1] ?? "";
-    const dd = /<dd([^>]*)>(.*?)<\/dd>/.exec(body);
-    out[id] = { label: dt, value: dd?.[2] ?? "", pending: dd?.[1].includes("data-pending") ?? false };
-  }
-  return out;
+/** Etiqueta y valor de cada dato de la ficha (data-fact="id"), en orden. */
+function facts(html: string): [string, string, string][] {
+  return [...html.matchAll(/data-fact="([^"]+)"[^>]*>(.*?)<\/div>/g)].map(([, id, body]) => [
+    id,
+    /<dt[^>]*>(.*?)<\/dt>/.exec(body)?.[1] ?? "",
+    /<dd[^>]*>(.*?)<\/dd>/.exec(body)?.[1] ?? "",
+  ]);
 }
 
 /** Cantidad de <li> dentro de la seccion data-section="id". */
@@ -24,47 +28,62 @@ function listItems(html: string, section: string): number {
   return body.match(/<li[ >]/g)?.length ?? 0;
 }
 
+/** Orden en que aparecen las secciones. */
+const sectionOrder = (html: string) =>
+  [...html.matchAll(/<section[^>]*data-section="([^"]+)"/g)].map(([, id]) => id);
+
 describe("AboutPage", () => {
   const html = renderToStaticMarkup(<AboutPage />);
 
-  it("lista todos los datos de la ficha, en orden", () => {
-    expect(Object.keys(facts(html))).toEqual(RA0_FACTS.map((fact) => fact.id));
+  it("se lee de arriba hacia abajo: foto y cifras, que es y ficha, historia, que se hace", () => {
+    expect(sectionOrder(html)).toEqual([
+      "hero",
+      "intro",
+      "facts",
+      "history",
+      "mission",
+      "work-lines",
+      "services",
+    ]);
   });
 
-  it("los datos sin confirmar se ven como pendientes, nunca con un valor", () => {
+  it("abre con la foto de la consola y las cuatro cifras clave, en una sola tarjeta", () => {
+    const hero = /data-section="hero"[^>]*>(.*?)<\/section>/.exec(html)?.[1] ?? "";
+    expect(hero).toMatch(/<img[^>]*alt="Consola de control del RA-0[^"]*"/);
+    expect(hero).toContain("data-highlight");
+    const highlights = [...html.matchAll(/data-highlight="([^"]+)"/g)].map(([, id]) => id);
+    expect(highlights).toEqual([...RA0_HIGHLIGHTS]);
+    expect(text(html)).toContain("Sistemas de parada independientes");
+  });
+
+  it("no cita fuentes ni muestra operador ni ubicacion", () => {
+    expect(html).not.toContain('data-section="sources"');
+    expect(html).not.toMatch(/data-fact="(operator|location)"/);
+  });
+
+  it("la ficha tiene todos los datos, en orden y con valor: nada queda a confirmar", () => {
     const shown = facts(html);
-    for (const fact of RA0_FACTS) {
-      if (fact.confirmed) {
-        expect(shown[fact.id].pending).toBe(false);
-        expect(shown[fact.id].value).not.toBe("A confirmar");
-      } else {
-        expect(shown[fact.id]).toMatchObject({ pending: true, value: "A confirmar" });
-      }
+    expect(shown.map(([id]) => id)).toEqual([...RA0_FACTS]);
+    for (const [id, label, value] of shown) {
+      expect(label, id).not.toBe("");
+      expect(value, id).not.toBe("");
     }
-    expect(shown.operator.value).toBe("Universidad Nacional de Córdoba");
-    expect(shown.moderator.value).toBe("Agua liviana desmineralizada");
+    expect(Object.fromEntries(shown.map(([id, , value]) => [id, value]))).toMatchObject({
+      moderator: "Agua liviana desmineralizada",
+      firstCriticality: "1965",
+    });
+    expect(text(html)).not.toMatch(/a confirmar/i);
   });
 
-  it("el aviso de pendientes aparece solo si queda alguno", () => {
-    const note = "Los datos «A confirmar» se publicarán cuando los confirme el personal del RA-0.";
-    expect(text(html).includes(note)).toBe(RA0_FACTS.some((fact) => !fact.confirmed));
+  it("la historia es una linea de tiempo con cada hito y su fecha", () => {
+    const items = [...html.matchAll(/data-history="([^"]+)"/g)].map(([, id]) => id);
+    expect(items).toEqual([...RA0_HISTORY]);
+    expect(text(html)).toContain("El 23 de agosto llega a crítico en Córdoba.");
   });
 
-  it("muestra la mision, las lineas de trabajo, los servicios y el equipamiento", () => {
-    expect(html).toContain('data-section="mission"');
+  it("muestra la mision con el equipamiento, las lineas de trabajo y los servicios", () => {
     expect(html).toContain('data-section="equipment"');
     expect(listItems(html, "work-lines")).toBe(RA0_WORK_LINES.length);
     expect(listItems(html, "services")).toBe(RA0_SERVICES.length);
-  });
-
-  it("cita las fuentes, con enlace a las que son publicas", () => {
-    expect(listItems(html, "sources")).toBe(RA0_SOURCES.length);
-    for (const source of RA0_SOURCES.filter((s) => s.url)) {
-      expect(html).toContain(`href="${source.url}"`);
-    }
-  });
-
-  it("deja el lugar de la foto con el aviso de pendiente", () => {
-    expect(html).toContain('data-photo="pending"');
   });
 });

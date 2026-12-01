@@ -7,19 +7,17 @@ import { describeSermo } from "./sermoIndicatorModel";
 const VIEWS: ReactorView[] = ["operating", "stopped", "disconnected", "loading"];
 
 describe("describeSermo", () => {
-  it("operando: SERMO ON, verde y pulsando", () => {
+  it("operando: EN OPERACION, verde y pulsando", () => {
     expect(describeSermo({ view: "operating", connection: "open" })).toMatchObject({
       tone: "on",
-      signalKey: "sermo.on",
       statusKey: "sermo.status.operating",
       pulse: true,
     });
   });
 
-  it("detenido: SERMO OFF", () => {
+  it("detenido: DETENIDO, gris", () => {
     expect(describeSermo({ view: "stopped", connection: "open" })).toMatchObject({
       tone: "off",
-      signalKey: "sermo.off",
       statusKey: "sermo.status.stopped",
     });
   });
@@ -28,7 +26,6 @@ describe("describeSermo", () => {
     const model = describeSermo({ view: "disconnected", connection: "reconnecting" });
     expect(model).toMatchObject({
       tone: "lost",
-      signalKey: "sermo.unknown",
       statusKey: "sermo.status.disconnected",
       pulse: false,
     });
@@ -38,6 +35,15 @@ describe("describeSermo", () => {
     const models = VIEWS.map((view) => describeSermo({ view, connection: "open" }));
     expect(new Set(models.map((m) => m.tone)).size).toBe(VIEWS.length);
     expect(new Set(models.map((m) => m.statusKey)).size).toBe(VIEWS.length);
+  });
+
+  it.each(LANGUAGES)("en %s ningun texto nombra la senal SERMO", (lng) => {
+    for (const view of VIEWS) {
+      const model = describeSermo({ view, connection: "open" });
+      for (const key of [model.statusKey, model.hintKey]) {
+        expect(i18n.t(key, { lng, ns: "common" })).not.toMatch(/SERMO/i);
+      }
+    }
   });
 
   it("explica la causa de la desconexion en el tooltip", () => {
@@ -55,11 +61,11 @@ describe("describeSermo", () => {
 
   it.each(LANGUAGES)("todas las claves tienen traduccion en %s", (lng) => {
     const connections = ["open", "reconnecting"] as const;
-    const keys = new Set(["sermo.label"]);
+    const keys = new Set(["sermo.reactor"]);
     for (const view of VIEWS) {
       for (const connection of connections) {
         const model = describeSermo({ view, connection });
-        keys.add(model.signalKey).add(model.statusKey).add(model.hintKey);
+        keys.add(model.statusKey).add(model.hintKey);
       }
     }
     for (const key of keys) {

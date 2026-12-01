@@ -10,7 +10,7 @@
     "open": "Abrir",
     "realtime": {
       "title": "Operação em tempo real",
-      "description": "Variáveis do reator ao vivo quando o SERMO está ativo."
+      "description": "Variáveis do reator ao vivo enquanto está em operação."
     },
     "historicals": {
       "title": "Consultar históricos",
@@ -37,7 +37,7 @@
     },
     "sampling": {
       "title": "Frequência de amostragem",
-      "hint": "aquisição contínua sob SERMO"
+      "hint": "aquisição contínua durante a operação"
     },
     "loading": "Carregando...",
     "error": "Não foi possível obter o dado."

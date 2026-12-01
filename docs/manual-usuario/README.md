@@ -144,6 +144,32 @@ Por ahora el PDF existe solo en espanol; en ingles y portugues el boton avisa
 que el manual esta en espanol. Las versiones traducidas llegan con la tarea
 7.5.
 
+## Capturas de pantalla
+
+Las capturas de `img/` no se sacan a mano: las saca un script que recorre el
+SSE en un Firefox sin ventana, como lo haria un usuario.
+
+```bash
+scripts/docs/capture_help_screenshots.py              # en espanol
+scripts/docs/capture_help_screenshots.py --lang en    # con sufijo -en
+```
+
+- Necesita el stack levantado con un token de desarrollo vigente
+  (`apps/frontend/README.md`) y Firefox con geckodriver (en Ubuntu, el snap
+  de Firefox trae los dos).
+- Usa el simulador de la FPGA: arranca una operacion si no habia, espera a
+  que el grafico tenga datos (75 s, `--chart-seconds`) y al final la detiene
+  para "Tiempo Real no disponible". Si habia una abierta, arranca otra al
+  terminar.
+- Para encontrar cada parte de la pantalla usa atributos `data-panel`,
+  `data-mode` y `data-variable` de los componentes, que no cambian con el
+  idioma ni con el estilo.
+- Tarda alrededor de un minuto y medio. Despues de cambiar la interfaz,
+  volver a correrlo y regenerar el PDF.
+
+Para sumar una captura: agregarla a `capture()` en el script, con el nombre
+que va a usar el `.md`.
+
 ## Pendiente
 
 - Tarea 6.5: el contenido en espanol ya describe el sistema real, con
@@ -154,8 +180,6 @@ que el manual esta en espanol. Las versiones traducidas llegan con la tarea
     sumar la captura de la pantalla de ingreso;
   - `introduccion.md`, "Cierre de sesion por inactividad": verificar contra
     la Milestone 4 y sumar la captura del aviso;
-  - `tiempo-real.md`, "Fin de la operacion": sumar la captura de "Tiempo
-    Real no disponible";
   - `glosario.md`: revision del personal del RA-0.
 
   Cada captura pendiente tiene en su comentario el nombre de archivo y el

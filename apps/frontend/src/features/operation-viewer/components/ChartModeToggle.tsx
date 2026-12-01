@@ -19,6 +19,7 @@ export function ChartModeToggle({ mode, xyAvailable, onChange }: ChartModeToggle
       onClick={() => onChange(value)}
       disabled={disabled}
       aria-pressed={mode === value}
+      data-mode={value}
       title={disabled ? t("viewer.mode.xyNeedsTwo") : undefined}
       className={
         "px-3 py-1 text-[12px] rounded-full font-medium " +

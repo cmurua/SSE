@@ -76,11 +76,9 @@ describe("realtimeScreen", () => {
     "common:chart.axisLeft",
     "common:chart.axisRight",
     "common:chart.ariaTime",
-    "common:sermo.label",
-    "common:sermo.on",
-    "common:sermo.off",
-    "common:sermo.unknown",
+    "common:sermo.reactor",
     "common:sermo.status.stopped",
+    "common:sermo.status.disconnected",
   ];
 
   it.each(LANGUAGES)("todas las claves tienen traduccion en %s", (lng) => {

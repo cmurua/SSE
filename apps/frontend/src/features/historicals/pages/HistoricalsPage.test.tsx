@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import "@/i18n";
 import type { OperationListItem, OperationPage } from "@/types/operation";
 import { operationsListKey } from "../hooks/useOperationsList";
-import { parseListParams } from "../services/listFilters";
+import { parseListParams, todayInOperationZone } from "../services/listFilters";
 import { HistoricalsPage, OperationsResults, type OperationsResultsProps } from "./HistoricalsPage";
 
 function operation(n: number, overrides: Partial<OperationListItem> = {}): OperationListItem {
@@ -93,6 +93,18 @@ describe("HistoricalsPage", () => {
     expect(html).toMatch(/name="from"[^>]*value="2026-03-01"/);
     expect(html).toMatch(/name="to"[^>]*value="2026-04-30"/);
     expect(html).toMatch(/name="q"[^>]*value="Pulso"/);
+  });
+
+  it("los dos calendarios llegan como maximo hasta hoy (en Cordoba)", () => {
+    const html = renderPage("/historicals");
+    const today = todayInOperationZone();
+    expect(html).toMatch(new RegExp(`name="from"[^>]*max="${today}"|max="${today}"[^>]*name="from"`));
+    expect(html).toMatch(new RegExp(`name="to"[^>]*max="${today}"|max="${today}"[^>]*name="to"`));
+  });
+
+  it("una fecha futura en la URL no llega al panel", () => {
+    const html = renderPage("/historicals?from=2099-01-01&to=2099-12-31");
+    expect(html).not.toContain("2099");
   });
 
   it("muestra las filas, el contador y la paginacion de la pagina pedida", () => {

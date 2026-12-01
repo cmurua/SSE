@@ -10,7 +10,7 @@
     "open": "Open",
     "realtime": {
       "title": "Real-time operation",
-      "description": "Live reactor variables while SERMO is active."
+      "description": "Live reactor variables while it is operating."
     },
     "historicals": {
       "title": "Browse historical data",
@@ -37,7 +37,7 @@
     },
     "sampling": {
       "title": "Sampling rate",
-      "hint": "continuous acquisition under SERMO"
+      "hint": "continuous acquisition during operation"
     },
     "loading": "Loading...",
     "error": "The data could not be retrieved."

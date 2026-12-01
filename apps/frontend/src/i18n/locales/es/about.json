@@ -1,20 +1,36 @@
 {
   "title": "Conozca el RA-0",
-  "intro": {
+  "hero": {
     "kicker": "Acerca del reactor",
     "heading": "Reactor Nuclear de Investigación RA-0",
+    "subtitle": "FCEFyN · Universidad Nacional de Córdoba · en Córdoba desde 1971"
+  },
+  "highlights": {
+    "power": {
+      "value": "1 W",
+      "label": "Potencia de operación"
+    },
+    "fuel": {
+      "value": "UO₂ al 20 %",
+      "label": "Combustible"
+    },
+    "moderator": {
+      "value": "Agua liviana",
+      "label": "Moderador"
+    },
+    "shutdown": {
+      "value": "2",
+      "label": "Sistemas de parada independientes"
+    }
+  },
+  "intro": {
+    "title": "Qué es",
     "reactor": "El RA-0 es el reactor nuclear de investigación de la Universidad Nacional de Córdoba, en la Facultad de Ciencias Exactas, Físicas y Naturales. Se utiliza en la formación de estudiantes de grado y posgrado y en prácticas y experimentos.",
     "core": "Es un conjunto crítico que opera a una potencia del orden de 1 W, tan baja que el núcleo no necesita refrigeración. El combustible se dispone en forma de corona circular entre dos tanques concéntricos de aluminio llenos de agua, que actúa como moderador, y lo rodea un reflector de grafito.",
     "system": "El presente sistema (SSE) provee a los estudiantes una vista en vivo y un archivo histórico de las variables operativas del reactor durante prácticas y experimentos, sin permitir ningún tipo de control sobre la planta."
   },
-  "mission": {
-    "title": "Misión",
-    "text": "Operación del Reactor Nuclear RA-0, capacitación, investigación y desarrollos electrónicos. Cursos de formación y posgrado, y vinculación con instituciones públicas y privadas, nacionales y extranjeras."
-  },
   "facts": {
     "title": "Ficha técnica",
-    "pending": "A confirmar",
-    "pendingNote": "Los datos «A confirmar» se publicarán cuando los confirme el personal del RA-0.",
     "items": {
       "type": {
         "label": "Tipo",
@@ -57,17 +73,47 @@
         "value": "2: caída de las barras y vaciado del moderador"
       },
       "firstCriticality": {
-        "label": "Primera criticidad"
-      },
-      "location": {
-        "label": "Ubicación",
-        "value": "FCEFyN · Ciudad Universitaria, Córdoba"
-      },
-      "operator": {
-        "label": "Operador",
-        "value": "Universidad Nacional de Córdoba"
+        "label": "Primera criticidad",
+        "value": "1965"
       }
     }
+  },
+  "history": {
+    "title": "Historia",
+    "items": {
+      "constituyentes": {
+        "when": "1965",
+        "text": "Llega a crítico en el Centro Atómico Constituyentes, junto al RA-1, como facilidad crítica para probar un combustible de barras."
+      },
+      "agreement": {
+        "when": "Fines de los 60",
+        "text": "La UNC, la CNEA y la EPEC firman un convenio para formar a los operadores de la futura Central Nuclear Embalse. La CNEA aporta el RA-0, que se traslada a la FCEFyN."
+      },
+      "cordoba": {
+        "when": "1971",
+        "text": "El 23 de agosto llega a crítico en Córdoba. Forma a la primera generación de operadores y oficiales de radioprotección de Embalse."
+      },
+      "lima": {
+        "when": "1975",
+        "text": "El núcleo viaja a Lima, Perú, para el reactor RP-0, que llega a crítico en 1978 y funciona hasta 1990."
+      },
+      "return": {
+        "when": "1992",
+        "text": "El núcleo vuelve a Córdoba y el RA-0 retoma la formación de profesionales."
+      },
+      "today": {
+        "when": "Hoy",
+        "text": "Es uno de los dos reactores universitarios en operación del país, junto al RA-4 de Rosario."
+      }
+    }
+  },
+  "mission": {
+    "title": "Misión",
+    "text": "Operación del Reactor Nuclear RA-0, capacitación, investigación y desarrollos electrónicos. Cursos de formación y posgrado, y vinculación con instituciones públicas y privadas, nacionales y extranjeras."
+  },
+  "equipment": {
+    "title": "Equipamiento",
+    "text": "Reactor nuclear, monitores de área, detectores de radiaciones ionizantes y analizadores multicanal."
   },
   "workLines": {
     "title": "Líneas de trabajo",
@@ -89,18 +135,6 @@
       "ra4": "Asistencia en la revisión integral de seguridad del Reactor Nuclear RA-4, en Rosario.",
       "theses": "Dirección de tesis, trabajos integradores y prácticas profesionales supervisadas.",
       "technicalSchools": "Trabajos con los colegios técnicos Roca y Villada."
-    }
-  },
-  "equipment": {
-    "title": "Equipamiento",
-    "text": "Reactor nuclear, monitores de área, detectores de radiaciones ionizantes y analizadores multicanal."
-  },
-  "sources": {
-    "title": "Fuentes",
-    "items": {
-      "safetyReport": "Informe de Seguridad del RA-0 (RA0.GE.MAN.1), Capítulo 5 «El Reactor», Rev. 4, 2023: ficha técnica y descripción del núcleo.",
-      "fcefyn": "FCEFyN – UNC, Laboratorio Reactor Nuclear: misión, líneas de trabajo, servicios y equipamiento.",
-      "iaea": "OIEA, Research Reactor Database, ficha del RA-0 (AR0003): tipo, potencia y flujo, que coinciden con el Informe de Seguridad."
     }
   }
 }

@@ -244,7 +244,7 @@ function RealtimeUnavailable() {
     <StatusCard
       icon={<IAlert size={28} />}
       iconClassName="bg-bad-soft text-bad"
-      eyebrow={`${t("common:sermo.label")} · ${t("common:sermo.off")}`}
+      eyebrow={`${t("common:sermo.reactor")} · ${t("common:sermo.status.stopped")}`}
       title={t("unavailable.title")}
     >
       {/* RF04 deja solo los historicos al terminar la operacion: la que
@@ -262,7 +262,7 @@ function RealtimeUnknown({ signalLost }: { signalLost: boolean }) {
     <StatusCard
       icon={<IAlert size={28} />}
       iconClassName="bg-warn-soft text-warn"
-      eyebrow={`${t("common:sermo.label")} · ${t("common:sermo.unknown")}`}
+      eyebrow={`${t("common:sermo.reactor")} · ${t("common:sermo.status.disconnected")}`}
       title={t("unknown.title")}
       lead={t(signalLost ? "unknown.signalLost" : "unknown.serverLost")}
     />
@@ -293,7 +293,7 @@ interface StatusCardProps {
 // .card-pad se declara despues de las utilidades y les gana (ver globals.css).
 function StatusCard({ icon, iconClassName, eyebrow, title, lead, children }: StatusCardProps) {
   return (
-    <div className="card card-pad !py-16 flex flex-col items-center text-center">
+    <div className="card card-pad !py-16 flex flex-col items-center text-center" data-panel="status">
       <div
         className={"w-16 h-16 rounded-full flex items-center justify-center mb-4 " + iconClassName}
       >

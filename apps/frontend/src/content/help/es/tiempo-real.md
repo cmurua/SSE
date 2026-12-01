@@ -1,8 +1,8 @@
 # Tiempo real
 
 La pantalla **Tiempo Real** muestra las variables del reactor en vivo durante
-una operación. Solo está disponible con el reactor en modo OPERACIÓN
-(`SERMO · ON`); en cualquier otro estado muestra un aviso (ver "Fin de la
+una operación. Solo está disponible con el reactor en operación (indicador
+**EN OPERACIÓN**); en cualquier otro estado muestra un aviso (ver "Fin de la
 operación", más abajo).
 
 ![Pantalla de Tiempo Real con dos variables elegidas](../img/tiempo-real-pantalla.png)
@@ -120,15 +120,13 @@ un SCRAM), la pantalla deja de actualizarse y muestra **"Tiempo Real no
 disponible"**, sin necesidad de recargar. La operación queda guardada y
 aparece enseguida en Históricos; el botón `Ir a Históricos` lleva al listado.
 
-<!-- PENDIENTE 6.5: sumar la captura del aviso "Tiempo Real no disponible",
-     sacada con el reactor detenido (`fpga.py stop`):
-     img/tiempo-real-no-disponible.png (texto alternativo: Aviso de Tiempo Real no disponible con el reactor detenido) -->
+![Aviso de Tiempo Real no disponible con el reactor detenido](../img/tiempo-real-no-disponible.png)
 
 Si el reactor vuelve a operar, la pantalla se habilita sola con la nueva
 operación y conserva las variables que tenía elegidas. El gráfico empieza de
 cero.
 
-Si el sistema pierde la conexión (`SERMO · --` — SIN CONEXIÓN), la pantalla
+Si el sistema pierde la conexión (indicador **SIN CONEXIÓN**), la pantalla
 muestra **"No se puede confirmar el estado del reactor"**, con la causa. Esto
 no significa que la operación haya terminado: el sistema reintenta solo y
 vuelve a mostrar los datos cuando se recupera la conexión.

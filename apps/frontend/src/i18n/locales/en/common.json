@@ -13,10 +13,7 @@
     "welcome": "Welcome"
   },
   "sermo": {
-    "label": "SERMO",
-    "on": "ON",
-    "off": "OFF",
-    "unknown": "--",
+    "reactor": "Reactor",
     "status": {
       "operating": "OPERATING",
       "stopped": "STOPPED",
@@ -24,7 +21,7 @@
       "connecting": "CONNECTING"
     },
     "hint": {
-      "operating": "The reactor is OPERATING",
+      "operating": "The reactor is operating",
       "stopped": "The reactor is stopped",
       "serverLost": "No connection to the server: reactor state unknown",
       "signalLost": "The server is not receiving the reactor signal: state unknown",
@@ -109,10 +106,13 @@
     "ariaXY": "Chart of {{y}} as a function of {{x}}"
   },
   "photos": {
-    "pending": "Photo pending authorization",
     "controlRoom": {
-      "alt": "RA-0 reactor control room",
+      "alt": "RA-0 control room, with staff at the console",
       "caption": "Control room · RA-0"
+    },
+    "controlConsole": {
+      "alt": "RA-0 control console: instrumentation racks on both sides and the control desk with monitors in the middle",
+      "caption": "Control console · RA-0"
     }
   },
   "footer": {

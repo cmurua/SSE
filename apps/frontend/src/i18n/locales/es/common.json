@@ -13,18 +13,15 @@
     "welcome": "Bienvenido"
   },
   "sermo": {
-    "label": "SERMO",
-    "on": "ON",
-    "off": "OFF",
-    "unknown": "--",
+    "reactor": "Reactor",
     "status": {
-      "operating": "OPERACIÓN",
+      "operating": "EN OPERACIÓN",
       "stopped": "DETENIDO",
       "disconnected": "SIN CONEXIÓN",
       "connecting": "CONECTANDO"
     },
     "hint": {
-      "operating": "El reactor está en modo OPERACIÓN",
+      "operating": "El reactor está en operación",
       "stopped": "El reactor está detenido",
       "serverLost": "Sin conexión con el servidor: no se sabe si el reactor opera",
       "signalLost": "El servidor no recibe la señal del reactor: no se sabe si opera",
@@ -109,10 +106,13 @@
     "ariaXY": "Gráfico de {{y}} en función de {{x}}"
   },
   "photos": {
-    "pending": "Foto pendiente de autorización",
     "controlRoom": {
-      "alt": "Sala de control del reactor RA-0",
+      "alt": "Sala de control del RA-0, con personal frente a la consola",
       "caption": "Sala de control · RA-0"
+    },
+    "controlConsole": {
+      "alt": "Consola de control del RA-0: racks de instrumentación a ambos lados y el pupitre de mando con monitores en el centro",
+      "caption": "Consola de control · RA-0"
     }
   },
   "footer": {
