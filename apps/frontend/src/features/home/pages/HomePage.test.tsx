@@ -99,7 +99,6 @@ describe("HomePage", () => {
     expect(text(stat(html, "variables"))).toContain("34");
     // Con el separador de miles del idioma.
     expect(text(stat(html, "operations"))).toContain("1.250");
-    expect(text(stat(html, "sampling"))).toContain("1 Hz");
   });
 
   it("mientras cargan, los recuadros muestran una raya y no un cero", () => {
@@ -108,8 +107,6 @@ describe("HomePage", () => {
     expect(stat(html, "operations")).toContain('data-state="loading"');
     expect(text(stat(html, "operations"))).toContain("—");
     expect(text(stat(html, "operations"))).not.toContain("0");
-    // La frecuencia es fija: no espera a nadie.
-    expect(stat(html, "sampling")).toContain('data-state="ready"');
   });
 
   describe("estado del reactor, con los textos del indicador del header", () => {

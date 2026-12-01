@@ -34,11 +34,11 @@
     "items": {
       "type": {
         "label": "Type",
-        "value": "Tank-type critical assembly"
+        "value": "Tank"
       },
       "power": {
         "label": "Power",
-        "value": "1 W (up to 10 W in transients)"
+        "value": "1 W (10 W peaks)"
       },
       "thermalFlux": {
         "label": "Thermal neutron flux",
@@ -46,31 +46,31 @@
       },
       "core": {
         "label": "Core",
-        "value": "Circular ring, 70 L active volume"
+        "value": "Circular ring, 70 L"
       },
       "fuel": {
         "label": "Fuel",
-        "value": "UO₂ rods enriched to 20 % in U-235, aluminium cladding"
+        "value": "UO₂ at 20 %"
       },
       "moderator": {
         "label": "Moderator",
-        "value": "Demineralised light water"
+        "value": "Light water"
       },
       "coolant": {
         "label": "Cooling",
-        "value": "Not required: heat passes to the moderator by natural convection"
+        "value": "Not required"
       },
       "reflector": {
         "label": "Reflector",
-        "value": "Graphite, with a paraffin cover"
+        "value": "Graphite"
       },
       "controlRods": {
         "label": "Control rods",
-        "value": "4, cadmium in stainless steel sheaths"
+        "value": "4, cadmium"
       },
       "shutdown": {
         "label": "Shutdown systems",
-        "value": "2: rod drop and moderator dump"
+        "value": "2 independent"
       },
       "firstCriticality": {
         "label": "First criticality",

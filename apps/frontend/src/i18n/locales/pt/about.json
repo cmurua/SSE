@@ -34,11 +34,11 @@
     "items": {
       "type": {
         "label": "Tipo",
-        "value": "Conjunto crítico do tipo tanque"
+        "value": "Tanque"
       },
       "power": {
         "label": "Potência",
-        "value": "1 W (até 10 W em transitórios)"
+        "value": "1 W (picos de 10 W)"
       },
       "thermalFlux": {
         "label": "Fluxo de nêutrons térmicos",
@@ -46,31 +46,31 @@
       },
       "core": {
         "label": "Núcleo",
-        "value": "Coroa circular, 70 L de volume ativo"
+        "value": "Coroa circular, 70 L"
       },
       "fuel": {
         "label": "Combustível",
-        "value": "Barras de UO₂ enriquecido a 20 % em U-235, com revestimento de alumínio"
+        "value": "UO₂ a 20 %"
       },
       "moderator": {
         "label": "Moderador",
-        "value": "Água leve desmineralizada"
+        "value": "Água leve"
       },
       "coolant": {
         "label": "Refrigeração",
-        "value": "Não requer: o calor passa ao moderador por convecção natural"
+        "value": "Não requer"
       },
       "reflector": {
         "label": "Refletor",
-        "value": "Grafite, com tampa de parafina"
+        "value": "Grafite"
       },
       "controlRods": {
         "label": "Barras de controle",
-        "value": "4, de cádmio com revestimento de aço inoxidável"
+        "value": "4, de cádmio"
       },
       "shutdown": {
         "label": "Sistemas de desligamento",
-        "value": "2: queda das barras e esvaziamento do moderador"
+        "value": "2 independentes"
       },
       "firstCriticality": {
         "label": "Primeira criticalidade",

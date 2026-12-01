@@ -69,7 +69,8 @@ describe("AboutPage", () => {
       expect(value, id).not.toBe("");
     }
     expect(Object.fromEntries(shown.map(([id, , value]) => [id, value]))).toMatchObject({
-      moderator: "Agua liviana desmineralizada",
+      type: "Tanque",
+      moderator: "Agua liviana",
       firstCriticality: "1965",
     });
     expect(text(html)).not.toMatch(/a confirmar/i);
