@@ -114,9 +114,28 @@ Quedan fuera a proposito:
   cambio; si no, el test falla.
 - El portugues queda completo desde ahora. La tarea 7.5 revisa todas las
   pantallas en los tres idiomas.
-- Quedan textos fijos en el codigo (la tarea 7.3 los extrae). Por eso no se
-  agrega todavia una regla de lint contra textos sueltos en JSX: marcaria
-  todo lo que la 7.3 todavia no movio. Conviene sumarla al cerrar la 7.3.
+- Desde la tarea 7.3, una regla de lint (`no-restricted-syntax` en
+  `eslint.config.js`) marca el texto suelto en el JSX y los `aria-label`,
+  `title`, `alt` y `placeholder` escritos a mano, fuera de los tests.
 - Si algun dia el backend necesita el idioma (por ejemplo, para mensajes de
   error o mails), habra que mandarlo en cada request (`Accept-Language`); hoy
   el backend no devuelve textos que se muestren tal cual (tarea 7.3).
+
+## Actualizacion (tarea 7.3)
+
+Al extraer los ultimos textos se fijaron estos criterios:
+
+- **Los datos no se traducen.** Lo que el backend guarda y devuelve como
+  dato (el nombre de una operacion, el operador, las notas, incluidos los
+  valores por defecto "Operacion 30/11/2026 19:49", "Desconocido" y la nota
+  automatica) se muestra tal como esta guardado, en cualquier idioma. Se
+  traduce la interfaz: textos, nombres de las variables (tarea 7.4) y el
+  instructivo (tarea 7.5).
+- **Errores.** Lo que ve el usuario sale del status HTTP o del codigo de
+  error, con una clave de i18n. Los mensajes que solo ven los
+  desarrolladores (excepciones, `console`) quedan en espanol.
+- **Titulo de la pestana.** Cada pantalla pone el suyo, traducido
+  ("Historicos · SSE"), con `src/app/documentTitle.ts`.
+- **Estado del reactor.** La interfaz muestra el estado ("EN OPERACION",
+  "DETENIDO"...) y no el nombre de la senal (SERMO), que no le dice nada a
+  quien no conoce el reactor. SERMO queda explicado en el instructivo.
