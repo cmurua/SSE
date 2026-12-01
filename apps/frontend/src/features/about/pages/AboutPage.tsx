@@ -4,10 +4,9 @@
 //   3. la historia, como linea de tiempo (horizontal en pantallas anchas,
 //      vertical en el celular);
 //   4. lo que se hace en el RA-0: mision (con el equipamiento), lineas de
-//      trabajo y servicios a terceros;
-//   5. las fuentes.
-// Los datos y sus fuentes estan en ../content/ra0.ts; los textos, en
-// about.json.
+//      trabajo y servicios a terceros.
+// Los datos estan en ../content/ra0.ts, con la fuente de cada uno anotada
+// (en la pantalla no se citan); los textos, en about.json.
 import { useTranslation } from "react-i18next";
 import { Photo } from "@/components/ui/Photo";
 import { RA0_PHOTOS } from "@/content/photos";
@@ -16,7 +15,6 @@ import {
   RA0_HIGHLIGHTS,
   RA0_HISTORY,
   RA0_SERVICES,
-  RA0_SOURCES,
   RA0_WORK_LINES,
 } from "../content/ra0";
 
@@ -49,15 +47,16 @@ export function AboutPage() {
     <div className="space-y-5">
       <div className="banner">{t("title")}</div>
 
-      {/* 1. Foto, nombre y cifras clave */}
-      <section className="space-y-0" data-section="hero">
+      {/* 1. Foto, nombre y cifras clave, en una sola tarjeta */}
+      <section className="card overflow-hidden" data-section="hero">
         <Photo
           src={RA0_PHOTOS.controlConsole}
           alt={t("common:photos.controlConsole.alt")}
           caption={t("common:photos.controlConsole.caption")}
-          className="h-[220px] sm:h-[340px] rounded-b-none"
+          className="h-[220px] sm:h-[340px]"
+          bare
         />
-        <div className="card card-pad rounded-t-none border-t-0">
+        <div className="card-pad">
           <div className={kickerClass + " mb-1"}>{t("hero.kicker")}</div>
           <h2 className="text-[24px] font-semibold leading-tight">{t("hero.heading")}</h2>
           <p className="text-[13px] text-muted mt-1">{t("hero.subtitle")}</p>
@@ -78,9 +77,10 @@ export function AboutPage() {
         </div>
       </section>
 
-      {/* 2. Que es | Ficha tecnica */}
+      {/* 2. Que es | Ficha tecnica, del mismo ancho (y el mismo alto: la
+          grilla estira las dos tarjetas) */}
       <div className="grid grid-cols-12 gap-5">
-        <section className="col-span-12 lg:col-span-5 card card-pad" data-section="intro">
+        <section className="col-span-12 lg:col-span-6 card card-pad" data-section="intro">
           <h3 className={kickerClass + " mb-3"}>{t("intro.title")}</h3>
           <div className="text-[14px] leading-relaxed text-[var(--label)] space-y-3">
             <p>{t("intro.reactor")}</p>
@@ -89,7 +89,7 @@ export function AboutPage() {
           </div>
         </section>
 
-        <section className="col-span-12 lg:col-span-7 card card-pad" data-section="facts">
+        <section className="col-span-12 lg:col-span-6 card card-pad" data-section="facts">
           <h3 className={kickerClass + " mb-3"}>{t("facts.title")}</h3>
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
             {RA0_FACTS.map((id) => (
@@ -147,28 +147,6 @@ export function AboutPage() {
         />
       </div>
 
-      {/* 5. Fuentes */}
-      <section className="px-1" data-section="sources">
-        <h3 className={kickerClass + " mb-2"}>{t("sources.title")}</h3>
-        <ol className="text-[12px] text-muted space-y-1 list-decimal pl-5">
-          {RA0_SOURCES.map((source) => (
-            <li key={source.id} data-source={source.id}>
-              {source.url ? (
-                <a
-                  href={source.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline hover:text-[var(--ink)]"
-                >
-                  {t(`sources.items.${source.id}`)}
-                </a>
-              ) : (
-                t(`sources.items.${source.id}`)
-              )}
-            </li>
-          ))}
-        </ol>
-      </section>
     </div>
   );
 }

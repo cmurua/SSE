@@ -10,10 +10,6 @@
       "value": "1 W",
       "label": "Potência de operação"
     },
-    "thermalFlux": {
-      "value": "10⁷ n/(cm²·s)",
-      "label": "Fluxo de nêutrons térmicos"
-    },
     "fuel": {
       "value": "UO₂ a 20 %",
       "label": "Combustível"
@@ -21,6 +17,10 @@
     "moderator": {
       "value": "Água leve",
       "label": "Moderador"
+    },
+    "shutdown": {
+      "value": "2",
+      "label": "Sistemas de desligamento independentes"
     }
   },
   "intro": {
@@ -75,14 +75,6 @@
       "firstCriticality": {
         "label": "Primeira criticalidade",
         "value": "1965"
-      },
-      "location": {
-        "label": "Localização",
-        "value": "FCEFyN · Ciudad Universitaria, Córdoba"
-      },
-      "operator": {
-        "label": "Operador",
-        "value": "Universidad Nacional de Córdoba"
       }
     }
   },
@@ -143,15 +135,6 @@
       "ra4": "Assistência na revisão integral de segurança do Reator Nuclear RA-4, em Rosario.",
       "theses": "Orientação de teses, trabalhos de conclusão e estágios profissionais supervisionados.",
       "technicalSchools": "Trabalhos com as escolas técnicas Roca e Villada."
-    }
-  },
-  "sources": {
-    "title": "Fontes",
-    "items": {
-      "safetyReport": "Relatório de Segurança do RA-0 (RA0.GE.MAN.1), Capítulo 5 «O Reator», Rev. 4, 2023: ficha técnica e descrição do núcleo.",
-      "fcefyn": "FCEFyN – UNC, Laboratório Reator Nuclear: missão, linhas de trabalho, serviços e equipamentos.",
-      "iaea": "AIEA, Research Reactor Database, ficha do RA-0 (AR0003): tipo, potência, fluxo e primeira criticalidade.",
-      "news": "Argentina.gob.ar, «RA-0, el reactor multifacético que encontró su lugar en el ámbito universitario», 2023: história."
     }
   }
 }

@@ -1,7 +1,8 @@
 // Datos del RA-0 que muestra "Conozca el RA-0". Los textos estan en
 // locales/{es,en,pt}/about.json; aca solo que se muestra y en que orden.
 //
-// Fuentes (se listan al pie de la pantalla, ver RA0_SOURCES):
+// Fuentes (no se citan en la pantalla: quedan anotadas aca, junto a cada
+// dato, para quien tenga que corregirlo):
 //   [IS]     Informe de Seguridad del RA-0, RA0.GE.MAN.1, Capitulo 5 "El
 //            Reactor", Rev. 4 (09/06/2023). Lo preparo el personal del RA-0.
 //   [FCEFyN] Pagina del Laboratorio Reactor Nuclear en el sitio de la FCEFyN.
@@ -13,7 +14,7 @@
 // anota aca de donde sale.
 
 /** Cifras clave, debajo de la foto: about.json highlights.<id>. */
-export const RA0_HIGHLIGHTS: readonly string[] = ["power", "thermalFlux", "fuel", "moderator"];
+export const RA0_HIGHLIGHTS: readonly string[] = ["power", "fuel", "moderator", "shutdown"];
 
 /** Ficha tecnica, en orden: about.json facts.items.<id>.label y .value. */
 export const RA0_FACTS: readonly string[] = [
@@ -42,9 +43,6 @@ export const RA0_FACTS: readonly string[] = [
   // [OIEA]: 1965, en Constituyentes. En Cordoba llego a critico el
   // 23/08/1971 [NOTA]; eso va en la historia.
   "firstCriticality",
-  // Nombres propios.
-  "location",
-  "operator",
 ];
 
 /** Linea de tiempo: about.json history.items.<id>.when y .text. Sale de la
@@ -76,24 +74,4 @@ export const RA0_SERVICES: readonly string[] = [
   "ra4",
   "theses",
   "technicalSchools",
-];
-
-export interface Ra0Source {
-  /** Clave en about.json: sources.items.<id>. */
-  id: string;
-  /** Enlace publico, si lo hay. */
-  url?: string;
-}
-
-export const RA0_SOURCES: readonly Ra0Source[] = [
-  { id: "safetyReport" },
-  {
-    id: "fcefyn",
-    url: "https://fcefyn.unc.edu.ar/facultad/secretarias/investigacion-y-desarrollo/laboratorios/reactor-nuclear/",
-  },
-  { id: "iaea", url: "https://nucleus.iaea.org/rrdb/" },
-  {
-    id: "news",
-    url: "https://www.argentina.gob.ar/noticias/ra-0-el-reactor-multifacetico-que-encontro-su-lugar-en-el-ambito-universitario",
-  },
 ];

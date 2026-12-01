@@ -8,11 +8,15 @@ export interface PhotoProps {
   caption?: string;
   /** Tamano y forma del recuadro (alto minimo, columnas, etc.). */
   className?: string;
+  /** Sin borde ni esquinas propias: para ir dentro de una tarjeta, que la
+   *  recorta con las suyas y la une con lo que sigue. */
+  bare?: boolean;
 }
 
-export function Photo({ src, alt, caption, className = "" }: PhotoProps) {
+export function Photo({ src, alt, caption, className = "", bare = false }: PhotoProps) {
+  const frame = bare ? "" : "rounded-xl border border-line ";
   return (
-    <figure className={"relative overflow-hidden rounded-xl border border-line " + className}>
+    <figure className={"relative overflow-hidden " + frame + className}>
       <img src={src} alt={alt} className="absolute inset-0 w-full h-full object-cover" />
       <div className="absolute inset-0 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
       {caption && (

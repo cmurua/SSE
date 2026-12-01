@@ -10,10 +10,6 @@
       "value": "1 W",
       "label": "Operating power"
     },
-    "thermalFlux": {
-      "value": "10⁷ n/(cm²·s)",
-      "label": "Thermal neutron flux"
-    },
     "fuel": {
       "value": "UO₂ at 20 %",
       "label": "Fuel"
@@ -21,6 +17,10 @@
     "moderator": {
       "value": "Light water",
       "label": "Moderator"
+    },
+    "shutdown": {
+      "value": "2",
+      "label": "Independent shutdown systems"
     }
   },
   "intro": {
@@ -75,14 +75,6 @@
       "firstCriticality": {
         "label": "First criticality",
         "value": "1965"
-      },
-      "location": {
-        "label": "Location",
-        "value": "FCEFyN · Ciudad Universitaria, Córdoba"
-      },
-      "operator": {
-        "label": "Operator",
-        "value": "Universidad Nacional de Córdoba"
       }
     }
   },
@@ -143,15 +135,6 @@
       "ra4": "Assistance with the comprehensive safety review of the RA-4 Nuclear Reactor in Rosario.",
       "theses": "Supervision of theses, final projects and supervised professional practice.",
       "technicalSchools": "Work with the Roca and Villada technical schools."
-    }
-  },
-  "sources": {
-    "title": "Sources",
-    "items": {
-      "safetyReport": "RA-0 Safety Report (RA0.GE.MAN.1), Chapter 5 “The Reactor”, Rev. 4, 2023: technical data and core description.",
-      "fcefyn": "FCEFyN – UNC, Nuclear Reactor Laboratory: mission, lines of work, services and equipment.",
-      "iaea": "IAEA, Research Reactor Database, RA-0 entry (AR0003): type, power, flux and first criticality.",
-      "news": "Argentina.gob.ar, «RA-0, el reactor multifacético que encontró su lugar en el ámbito universitario», 2023: history."
     }
   }
 }

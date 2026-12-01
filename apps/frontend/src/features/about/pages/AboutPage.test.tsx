@@ -7,7 +7,6 @@ import {
   RA0_HIGHLIGHTS,
   RA0_HISTORY,
   RA0_SERVICES,
-  RA0_SOURCES,
   RA0_WORK_LINES,
 } from "../content/ra0";
 import { AboutPage } from "./AboutPage";
@@ -36,7 +35,7 @@ const sectionOrder = (html: string) =>
 describe("AboutPage", () => {
   const html = renderToStaticMarkup(<AboutPage />);
 
-  it("se lee de arriba hacia abajo: foto y cifras, que es y ficha, historia, que se hace, fuentes", () => {
+  it("se lee de arriba hacia abajo: foto y cifras, que es y ficha, historia, que se hace", () => {
     expect(sectionOrder(html)).toEqual([
       "hero",
       "intro",
@@ -45,15 +44,21 @@ describe("AboutPage", () => {
       "mission",
       "work-lines",
       "services",
-      "sources",
     ]);
   });
 
-  it("abre con la foto de la consola y las cuatro cifras clave", () => {
-    expect(html).toMatch(/<img[^>]*alt="Consola de control del RA-0[^"]*"/);
+  it("abre con la foto de la consola y las cuatro cifras clave, en una sola tarjeta", () => {
+    const hero = /data-section="hero"[^>]*>(.*?)<\/section>/.exec(html)?.[1] ?? "";
+    expect(hero).toMatch(/<img[^>]*alt="Consola de control del RA-0[^"]*"/);
+    expect(hero).toContain("data-highlight");
     const highlights = [...html.matchAll(/data-highlight="([^"]+)"/g)].map(([, id]) => id);
     expect(highlights).toEqual([...RA0_HIGHLIGHTS]);
-    expect(text(html)).toContain("1 W");
+    expect(text(html)).toContain("Sistemas de parada independientes");
+  });
+
+  it("no cita fuentes ni muestra operador ni ubicacion", () => {
+    expect(html).not.toContain('data-section="sources"');
+    expect(html).not.toMatch(/data-fact="(operator|location)"/);
   });
 
   it("la ficha tiene todos los datos, en orden y con valor: nada queda a confirmar", () => {
@@ -66,7 +71,6 @@ describe("AboutPage", () => {
     expect(Object.fromEntries(shown.map(([id, , value]) => [id, value]))).toMatchObject({
       moderator: "Agua liviana desmineralizada",
       firstCriticality: "1965",
-      operator: "Universidad Nacional de Córdoba",
     });
     expect(text(html)).not.toMatch(/a confirmar/i);
   });
@@ -81,12 +85,5 @@ describe("AboutPage", () => {
     expect(html).toContain('data-section="equipment"');
     expect(listItems(html, "work-lines")).toBe(RA0_WORK_LINES.length);
     expect(listItems(html, "services")).toBe(RA0_SERVICES.length);
-  });
-
-  it("cita las fuentes, con enlace a las que son publicas", () => {
-    expect(listItems(html, "sources")).toBe(RA0_SOURCES.length);
-    for (const source of RA0_SOURCES.filter((s) => s.url)) {
-      expect(html).toContain(`href="${source.url}"`);
-    }
   });
 });
