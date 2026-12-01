@@ -69,7 +69,7 @@ Un archivo por idioma y por funcionalidad, en
 | `historicals` | Listado y detalle de operaciones. |
 | `help` | Pantalla de Ayuda. El instructivo en si va en Markdown (`src/content/help/<idioma>/`, tarea 6.2). |
 | `about` | "Conozca el RA-0" (tarea 6.4): presentacion, ficha tecnica y lineas de uso didactico. |
-| `variables` | Nombres de las senales y sus grupos. Se suma en la tarea 7.4. |
+| `variables` | Nombres de las senales y de sus grupos, por id (`POTM4`) y por codigo de grupo (`SBC`). Se aplican al cargar el catalogo (`src/i18n/variableNames.ts`, tarea 7.4). |
 
 Cada componente pide su namespace (`useTranslation("historicals")`) y las
 claves compartidas con prefijo (`t("common:viewer.export.png")`). Los
@@ -139,3 +139,20 @@ Al extraer los ultimos textos se fijaron estos criterios:
 - **Estado del reactor.** La interfaz muestra el estado ("EN OPERACION",
   "DETENIDO"...) y no el nombre de la senal (SERMO), que no le dice nada a
   quien no conoce el reactor. SERMO queda explicado en el instructivo.
+
+## Actualizacion (tarea 7.4)
+
+- **Nombres de las senales.** El backend los sigue mandando en espanol, con
+  tildes desde esta tarea. El frontend los reemplaza al cargar el catalogo
+  (`select` de `useVariableCatalog`), asi que el selector, el grafico, el
+  panel del nucleo, el valor instantaneo, los `aria-label` y el PNG reciben
+  el nombre ya traducido. Si una senal no tiene traduccion se usa la de
+  espanol, y si tampoco, la del backend.
+- **Terminologia.** Ingles tecnico, como en los documentos del OIEA
+  ("Startup Log Channel 1", "Power Range Log Channel 1", "Control Rod 1
+  Position"); portugues de Brasil con la misma logica.
+- **Busqueda.** El selector encuentra una senal por el nombre traducido,
+  por el nombre en espanol, por el id y por el grupo, sin importar
+  mayusculas ni tildes.
+- **Unidades.** No se traducen. El catalogo pasa a usar los simbolos
+  `°C` y `µSv/h` en lugar de `C` y `uSv/h`.

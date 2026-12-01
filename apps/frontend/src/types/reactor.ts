@@ -14,6 +14,10 @@ export interface ReactorVariable {
   nominal: number;
   // "consigna" = umbral configurado (niveles de disparo), no una medicion.
   kind: ReactorVariableKind;
+  // No viene del backend: lo agrega el frontend al traducir el catalogo
+  // (i18n/variableNames.ts). Otros textos por los que se puede buscar la
+  // senal, como su nombre en espanol.
+  search_terms?: readonly string[];
 }
 
 export type ReactorVariableKind = "medida" | "consigna";
