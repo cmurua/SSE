@@ -47,20 +47,20 @@ REACTOR_GROUPS = {
     "SM1": "Canal de Marcha 1",
     "SM2": "Canal de Marcha 2",
     "SMP": "Canal Lineal de Marcha",
-    "SP2": "Proteccion",
-    "SMA": "Monitores de Area",
+    "SP2": "Protección",
+    "SMA": "Monitores de Área",
     "SCM": "Circuito de Moderador",
     "SBC": "Barras de Control",
-    "SSO": "Supervision de Operacion",
+    "SSO": "Supervisión de Operación",
 }
 
 REACTOR_VARIABLES = [
     # --- SA1 / SA2: canales de arranque -----------------------------------
-    {"id": "LOGA1", "name": "Logaritmico de Arranque 1", "unit": "c/s", "group": "SA1",
+    {"id": "LOGA1", "name": "Logarítmico de Arranque 1", "unit": "c/s", "group": "SA1",
      "min": 1, "max": 1e5, "nominal": 1e3, "kind": MEDIDA, "range_source": CONFIRMADO},
     {"id": "TA1", "name": "Tasa de Arranque 1", "unit": "dpm", "group": "SA1",
      "min": -1.0, "max": 5.0, "nominal": 0.0, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "LOGA2", "name": "Logaritmico de Arranque 2", "unit": "c/s", "group": "SA2",
+    {"id": "LOGA2", "name": "Logarítmico de Arranque 2", "unit": "c/s", "group": "SA2",
      "min": 1, "max": 1e5, "nominal": 1e3, "kind": MEDIDA, "range_source": CONFIRMADO},
     {"id": "TA2", "name": "Tasa de Arranque 2", "unit": "dpm", "group": "SA2",
      "min": -1.0, "max": 5.0, "nominal": 0.0, "kind": MEDIDA, "range_source": SUPUESTO},
@@ -69,11 +69,11 @@ REACTOR_VARIABLES = [
     # SUPUESTO: los logaritmicos de marcha cubren el rango de potencia (la
     # cadena de arranque cuenta pulsos; la de marcha ya mide potencia), de ahi
     # que el tope coincida con el de PotM4.
-    {"id": "LOGM1", "name": "Logaritmico de Marcha 1", "unit": "W", "group": "SM1",
+    {"id": "LOGM1", "name": "Logarítmico de Marcha 1", "unit": "W", "group": "SM1",
      "min": 1e-3, "max": 10.0, "nominal": 5.0, "kind": MEDIDA, "range_source": SUPUESTO},
     {"id": "TM1", "name": "Tasa de Marcha 1", "unit": "dpm", "group": "SM1",
      "min": -1.0, "max": 5.0, "nominal": 0.0, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "LOGM2", "name": "Logaritmico de Marcha 2", "unit": "W", "group": "SM2",
+    {"id": "LOGM2", "name": "Logarítmico de Marcha 2", "unit": "W", "group": "SM2",
      "min": 1e-3, "max": 10.0, "nominal": 5.0, "kind": MEDIDA, "range_source": SUPUESTO},
     {"id": "TM2", "name": "Tasa de Marcha 2", "unit": "dpm", "group": "SM2",
      "min": -1.0, "max": 5.0, "nominal": 0.0, "kind": MEDIDA, "range_source": SUPUESTO},
@@ -89,59 +89,61 @@ REACTOR_VARIABLES = [
      "min": 0.0, "max": 1.0, "nominal": 0.85, "kind": CONSIGNA, "range_source": CONFIRMADO},
 
     # --- SMA: monitores de area y sus niveles de disparo -------------------
-    # SUPUESTO: tasa de dosis en uSv/h. Las escalas se diferencian por zona
+    # SUPUESTO: tasa de dosis en µSv/h. Las escalas se diferencian por zona
     # (el recinto y la boca de tanque ven mas que la sala de control), y cada
     # nivel de disparo (ND**) comparte unidad y escala con su monitor.
-    {"id": "MASC", "name": "Monitor de Area Sala de Control", "unit": "uSv/h", "group": "SMA",
+    {"id": "MASC", "name": "Monitor de Área Sala de Control", "unit": "µSv/h", "group": "SMA",
      "min": 0, "max": 50, "nominal": 1.5, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "MABT", "name": "Monitor de Area Boca de Tanque", "unit": "uSv/h", "group": "SMA",
+    {"id": "MABT", "name": "Monitor de Área Boca de Tanque", "unit": "µSv/h", "group": "SMA",
      "min": 0, "max": 100, "nominal": 5.0, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "MARR", "name": "Monitor de Area Recinto del Reactor", "unit": "uSv/h", "group": "SMA",
+    {"id": "MARR", "name": "Monitor de Área Recinto del Reactor", "unit": "µSv/h", "group": "SMA",
      "min": 0, "max": 100, "nominal": 8.0, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "MATM", "name": "Monitor de Area Boca de Taller Mantenimiento", "unit": "uSv/h", "group": "SMA",
+    {"id": "MATM", "name": "Monitor de Área Boca de Taller Mantenimiento", "unit": "µSv/h", "group": "SMA",
      "min": 0, "max": 50, "nominal": 1.2, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "MAAE", "name": "Monitor de Area Area Especial", "unit": "uSv/h", "group": "SMA",
+    {"id": "MAAE", "name": "Monitor de Área Área Especial", "unit": "µSv/h", "group": "SMA",
      "min": 0, "max": 50, "nominal": 2.0, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "NDSC", "name": "Nivel de Disparo Monitor Sala de Control", "unit": "uSv/h", "group": "SMA",
+    {"id": "NDSC", "name": "Nivel de Disparo Monitor Sala de Control", "unit": "µSv/h", "group": "SMA",
      "min": 0, "max": 50, "nominal": 25.0, "kind": CONSIGNA, "range_source": SUPUESTO},
-    {"id": "NDBT", "name": "Nivel de Disparo Monitor Boca de Tanque", "unit": "uSv/h", "group": "SMA",
+    {"id": "NDBT", "name": "Nivel de Disparo Monitor Boca de Tanque", "unit": "µSv/h", "group": "SMA",
      "min": 0, "max": 100, "nominal": 50.0, "kind": CONSIGNA, "range_source": SUPUESTO},
-    {"id": "NDRR", "name": "Nivel de Disparo Monitor Recinto del Reactor", "unit": "uSv/h", "group": "SMA",
+    {"id": "NDRR", "name": "Nivel de Disparo Monitor Recinto del Reactor", "unit": "µSv/h", "group": "SMA",
      "min": 0, "max": 100, "nominal": 50.0, "kind": CONSIGNA, "range_source": SUPUESTO},
-    {"id": "NDTM", "name": "Nivel de Disparo Monitor Taller de Mantenimiento", "unit": "uSv/h", "group": "SMA",
+    {"id": "NDTM", "name": "Nivel de Disparo Monitor Taller de Mantenimiento", "unit": "µSv/h", "group": "SMA",
      "min": 0, "max": 50, "nominal": 25.0, "kind": CONSIGNA, "range_source": SUPUESTO},
-    {"id": "NDAE", "name": "Nivel de Disparo Monitor Area Especial", "unit": "uSv/h", "group": "SMA",
+    {"id": "NDAE", "name": "Nivel de Disparo Monitor Área Especial", "unit": "µSv/h", "group": "SMA",
      "min": 0, "max": 50, "nominal": 25.0, "kind": CONSIGNA, "range_source": SUPUESTO},
 
     # --- SCM: circuito de moderador ---------------------------------------
     # SUPUESTO: a 10 W de potencia no hay calentamiento apreciable, asi que
     # las temperaturas se mueven alrededor del ambiente y los caudales son
     # chicos.
-    {"id": "TT1", "name": "Temperatura del Tanque 1", "unit": "C", "group": "SCM",
+    {"id": "TT1", "name": "Temperatura del Tanque 1", "unit": "°C", "group": "SCM",
      "min": 15, "max": 40, "nominal": 22.5, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "TN1", "name": "Temperatura del Nucleo 1", "unit": "C", "group": "SCM",
+    {"id": "TN1", "name": "Temperatura del Núcleo 1", "unit": "°C", "group": "SCM",
      "min": 15, "max": 40, "nominal": 23.0, "kind": MEDIDA, "range_source": SUPUESTO},
     {"id": "NT1", "name": "Nivel del Tanque 1", "unit": "%", "group": "SCM",
      "min": 0, "max": 100, "nominal": 95.0, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "NN1", "name": "Nivel del Nucleo 1", "unit": "%", "group": "SCM",
+    {"id": "NN1", "name": "Nivel del Núcleo 1", "unit": "%", "group": "SCM",
      "min": 0, "max": 100, "nominal": 98.0, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "QIN", "name": "Caudal de Ingreso al Nucleo", "unit": "L/min", "group": "SCM",
+    {"id": "QIN", "name": "Caudal de Ingreso al Núcleo", "unit": "L/min", "group": "SCM",
      "min": 0, "max": 50, "nominal": 28.0, "kind": MEDIDA, "range_source": SUPUESTO},
     {"id": "QTM", "name": "Caudal Total de Moderador", "unit": "L/min", "group": "SCM",
      "min": 0, "max": 100, "nominal": 45.0, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "QRD", "name": "Caudal de Recirculacion despues", "unit": "L/min", "group": "SCM",
+    # El listado oficial dice "Caudal de Recirculacion despues", cortado: no
+    # dice despues de que. Se publica como "(salida)" hasta tener el dato.
+    {"id": "QRD", "name": "Caudal de Recirculación (salida)", "unit": "L/min", "group": "SCM",
      "min": 0, "max": 50, "nominal": 20.0, "kind": MEDIDA, "range_source": SUPUESTO},
 
     # --- SBC: barras de control -------------------------------------------
     # La escala 0-100% es por definicion de la magnitud, no un supuesto de
     # escala; los nominales si lo son.
-    {"id": "POSBC1", "name": "Posicion Barra de Control 1", "unit": "%", "group": "SBC",
+    {"id": "POSBC1", "name": "Posición Barra de Control 1", "unit": "%", "group": "SBC",
      "min": 0, "max": 100, "nominal": 58.2, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "POSBC2", "name": "Posicion Barra de Control 2", "unit": "%", "group": "SBC",
+    {"id": "POSBC2", "name": "Posición Barra de Control 2", "unit": "%", "group": "SBC",
      "min": 0, "max": 100, "nominal": 54.7, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "POSBC3", "name": "Posicion Barra de Control 3", "unit": "%", "group": "SBC",
+    {"id": "POSBC3", "name": "Posición Barra de Control 3", "unit": "%", "group": "SBC",
      "min": 0, "max": 100, "nominal": 49.4, "kind": MEDIDA, "range_source": SUPUESTO},
-    {"id": "POSBC4", "name": "Posicion Barra de Control 4", "unit": "%", "group": "SBC",
+    {"id": "POSBC4", "name": "Posición Barra de Control 4", "unit": "%", "group": "SBC",
      "min": 0, "max": 100, "nominal": 46.8, "kind": MEDIDA, "range_source": SUPUESTO},
 
     # --- SSO: supervision de operacion ------------------------------------

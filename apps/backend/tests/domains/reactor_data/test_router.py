@@ -89,7 +89,7 @@ def test_el_nombre_del_grupo_viene_resuelto(client: TestClient):
 
     potm4 = next(v for v in variables if v["id"] == "POTM4")
     assert potm4["group"] == "SSO"
-    assert potm4["group_name"] == "Supervision de Operacion"
+    assert potm4["group_name"] == "Supervisión de Operación"
 
 
 def test_el_rango_contiene_al_nominal(client: TestClient):
