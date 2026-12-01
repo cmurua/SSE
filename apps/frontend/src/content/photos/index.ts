@@ -1,21 +1,18 @@
-// Fotos del RA-0 que muestra la interfaz (Inicio y "Conozca el RA-0").
+// Fotos del RA-0 que muestra la interfaz. Publicadas con autorizacion del
+// equipo del SSE (tarea 7.3): ya circulan en internet.
 //
-// Cada una vale null mientras no haya permiso para publicarla, y en su lugar
-// se ve un recuadro gris con el aviso "Foto pendiente de autorizacion" (ver
-// components/ui/Photo.tsx). Para sumar una, guardar el archivo en esta
-// carpeta (JPG o WebP, idealmente por debajo de 200 KB) e importarlo en lugar
-// del null; Vite le agrega un hash al nombre al compilar:
-//
-//   import controlRoom from "./sala-control.jpg";
-//   export const RA0_PHOTOS: Ra0Photos = { controlRoom };
-//
-// El texto alternativo y el epigrafe estan en common.json (photos.*).
-export type Ra0PhotoId = "controlRoom";
+// Para sumar o cambiar una: guardar el archivo en esta carpeta en WebP, de no
+// mas de 200 KB (1600 px de ancho alcanza), e importarlo aca. Vite le agrega
+// un hash al nombre al compilar. El texto alternativo y el epigrafe van en
+// common.json (photos.<id>) en los tres idiomas.
+import controlConsole from "./consola-control.webp";
+import controlRoom from "./sala-control.webp";
 
-export type Ra0Photos = Record<Ra0PhotoId, string | null>;
+export type Ra0PhotoId = "controlRoom" | "controlConsole";
 
-export const RA0_PHOTOS: Ra0Photos = {
-  // Sala de control. La del prototipo (docs/design/frontend-prototype/assets/
-  // ra0-control-room.png) muestra personas y no se sabe si se puede usar.
-  controlRoom: null,
+export const RA0_PHOTOS: Record<Ra0PhotoId, string> = {
+  // Sala de control, con personal en la consola anterior. Va en Inicio.
+  controlRoom,
+  // Consola de control actual, sin personas. Va en Conozca el RA-0.
+  controlConsole,
 };

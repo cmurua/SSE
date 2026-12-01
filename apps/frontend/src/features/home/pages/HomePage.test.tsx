@@ -151,10 +151,8 @@ describe("HomePage", () => {
     });
   });
 
-  it("deja el lugar de la foto con el aviso de pendiente", () => {
-    const html = renderHome();
-    expect(html).toContain('data-photo="pending"');
-    expect(text(html)).toContain("Foto pendiente de autorización");
+  it("muestra la foto de la sala de control con su texto alternativo", () => {
+    expect(renderHome()).toMatch(/<img[^>]*alt="Sala de control del RA-0, con personal frente a la consola"/);
   });
 });
 

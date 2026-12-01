@@ -106,10 +106,13 @@
     "ariaXY": "Gráfico de {{y}} em função de {{x}}"
   },
   "photos": {
-    "pending": "Foto aguardando autorização",
     "controlRoom": {
-      "alt": "Sala de controle do reator RA-0",
+      "alt": "Sala de controle do RA-0, com pessoal diante do console",
       "caption": "Sala de controle · RA-0"
+    },
+    "controlConsole": {
+      "alt": "Console de controle do RA-0: racks de instrumentação dos dois lados e a mesa de comando com monitores no centro",
+      "caption": "Console de controle · RA-0"
     }
   },
   "footer": {

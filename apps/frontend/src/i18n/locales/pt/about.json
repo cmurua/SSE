@@ -1,20 +1,36 @@
 {
   "title": "Conheça o RA-0",
-  "intro": {
+  "hero": {
     "kicker": "Sobre o reator",
     "heading": "Reator Nuclear de Pesquisa RA-0",
+    "subtitle": "FCEFyN · Universidad Nacional de Córdoba · em Córdoba desde 1971"
+  },
+  "highlights": {
+    "power": {
+      "value": "1 W",
+      "label": "Potência de operação"
+    },
+    "thermalFlux": {
+      "value": "10⁷ n/(cm²·s)",
+      "label": "Fluxo de nêutrons térmicos"
+    },
+    "fuel": {
+      "value": "UO₂ a 20 %",
+      "label": "Combustível"
+    },
+    "moderator": {
+      "value": "Água leve",
+      "label": "Moderador"
+    }
+  },
+  "intro": {
+    "title": "O que é",
     "reactor": "O RA-0 é o reator nuclear de pesquisa da Universidad Nacional de Córdoba, na Facultad de Ciencias Exactas, Físicas y Naturales. É utilizado na formação de estudantes de graduação e pós-graduação e em aulas práticas e experimentos.",
     "core": "É um conjunto crítico que opera a uma potência da ordem de 1 W, tão baixa que o núcleo não precisa de refrigeração. O combustível fica disposto em forma de coroa circular entre dois tanques concêntricos de alumínio cheios de água, que atua como moderador, e é cercado por um refletor de grafite.",
     "system": "Este sistema (SSE) oferece aos estudantes uma visão ao vivo e um arquivo histórico das variáveis operacionais do reator durante aulas práticas e experimentos, sem permitir nenhum tipo de controle sobre a planta."
   },
-  "mission": {
-    "title": "Missão",
-    "text": "Operação do Reator Nuclear RA-0, capacitação, pesquisa e desenvolvimentos eletrônicos. Cursos de formação e pós-graduação, e vínculo com instituições públicas e privadas, nacionais e estrangeiras."
-  },
   "facts": {
     "title": "Ficha técnica",
-    "pending": "A confirmar",
-    "pendingNote": "Os dados «A confirmar» serão publicados quando forem confirmados pela equipe do RA-0.",
     "items": {
       "type": {
         "label": "Tipo",
@@ -57,7 +73,8 @@
         "value": "2: queda das barras e esvaziamento do moderador"
       },
       "firstCriticality": {
-        "label": "Primeira criticalidade"
+        "label": "Primeira criticalidade",
+        "value": "1965"
       },
       "location": {
         "label": "Localização",
@@ -68,6 +85,43 @@
         "value": "Universidad Nacional de Córdoba"
       }
     }
+  },
+  "history": {
+    "title": "História",
+    "items": {
+      "constituyentes": {
+        "when": "1965",
+        "text": "Atinge a criticalidade no Centro Atômico Constituyentes, ao lado do RA-1, como instalação crítica para testar um combustível de barras."
+      },
+      "agreement": {
+        "when": "Fim dos anos 60",
+        "text": "A UNC, a CNEA e a EPEC assinam um convênio para formar os operadores da futura Central Nuclear Embalse. A CNEA cede o RA-0, que é transferido para a FCEFyN."
+      },
+      "cordoba": {
+        "when": "1971",
+        "text": "Em 23 de agosto atinge a criticalidade em Córdoba. Forma a primeira geração de operadores e oficiais de radioproteção de Embalse."
+      },
+      "lima": {
+        "when": "1975",
+        "text": "O núcleo vai para Lima, Peru, para o reator RP-0, que atinge a criticalidade em 1978 e funciona até 1990."
+      },
+      "return": {
+        "when": "1992",
+        "text": "O núcleo volta a Córdoba e o RA-0 retoma a formação de profissionais."
+      },
+      "today": {
+        "when": "Hoje",
+        "text": "É um dos dois reatores universitários em operação no país, junto com o RA-4 de Rosário."
+      }
+    }
+  },
+  "mission": {
+    "title": "Missão",
+    "text": "Operação do Reator Nuclear RA-0, capacitação, pesquisa e desenvolvimentos eletrônicos. Cursos de formação e pós-graduação, e vínculo com instituições públicas e privadas, nacionais e estrangeiras."
+  },
+  "equipment": {
+    "title": "Equipamentos",
+    "text": "Reator nuclear, monitores de área, detectores de radiações ionizantes e analisadores multicanal."
   },
   "workLines": {
     "title": "Linhas de trabalho",
@@ -91,16 +145,13 @@
       "technicalSchools": "Trabalhos com as escolas técnicas Roca e Villada."
     }
   },
-  "equipment": {
-    "title": "Equipamentos",
-    "text": "Reator nuclear, monitores de área, detectores de radiações ionizantes e analisadores multicanal."
-  },
   "sources": {
     "title": "Fontes",
     "items": {
       "safetyReport": "Relatório de Segurança do RA-0 (RA0.GE.MAN.1), Capítulo 5 «O Reator», Rev. 4, 2023: ficha técnica e descrição do núcleo.",
       "fcefyn": "FCEFyN – UNC, Laboratório Reator Nuclear: missão, linhas de trabalho, serviços e equipamentos.",
-      "iaea": "AIEA, Research Reactor Database, ficha do RA-0 (AR0003): tipo, potência e fluxo, que coincidem com o Relatório de Segurança."
+      "iaea": "AIEA, Research Reactor Database, ficha do RA-0 (AR0003): tipo, potência, fluxo e primeira criticalidade.",
+      "news": "Argentina.gob.ar, «RA-0, el reactor multifacético que encontró su lugar en el ámbito universitario», 2023: história."
     }
   }
 }
