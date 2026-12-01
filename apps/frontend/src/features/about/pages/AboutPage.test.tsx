@@ -35,7 +35,7 @@ const sectionOrder = (html: string) =>
 describe("AboutPage", () => {
   const html = renderToStaticMarkup(<AboutPage />);
 
-  it("se lee de arriba hacia abajo: foto y cifras, que es y ficha, historia, que se hace", () => {
+  it("se lee de arriba hacia abajo: foto y cifras, que es y ficha, historia, que se hace, ubicacion", () => {
     expect(sectionOrder(html)).toEqual([
       "hero",
       "intro",
@@ -44,6 +44,7 @@ describe("AboutPage", () => {
       "mission",
       "work-lines",
       "services",
+      "location",
     ]);
   });
 
@@ -54,6 +55,15 @@ describe("AboutPage", () => {
     const highlights = [...html.matchAll(/data-highlight="([^"]+)"/g)].map(([, id]) => id);
     expect(highlights).toEqual([...RA0_HIGHLIGHTS]);
     expect(text(html)).toContain("Sistemas de parada independientes");
+  });
+
+  it("cierra con la ubicacion: el mapa, la direccion y la atribucion de OpenStreetMap", () => {
+    const card = /data-section="location"[^>]*>(.*?)<\/section>/.exec(html)?.[1] ?? "";
+    expect(card).toMatch(/<img[^>]*alt="Mapa de Ciudad Universitaria[^"]*"/);
+    expect(text(card)).toContain("Ubicación");
+    expect(text(card)).toContain("Av. Vélez Sarsfield 1600");
+    expect(text(card)).toContain("OpenStreetMap");
+    expect(card).not.toContain("href=");
   });
 
   it("no cita fuentes ni muestra operador ni ubicacion", () => {
@@ -69,7 +79,8 @@ describe("AboutPage", () => {
       expect(value, id).not.toBe("");
     }
     expect(Object.fromEntries(shown.map(([id, , value]) => [id, value]))).toMatchObject({
-      moderator: "Agua liviana desmineralizada",
+      type: "Tanque",
+      moderator: "Agua liviana",
       firstCriticality: "1965",
     });
     expect(text(html)).not.toMatch(/a confirmar/i);
@@ -79,6 +90,9 @@ describe("AboutPage", () => {
     const items = [...html.matchAll(/data-history="([^"]+)"/g)].map(([, id]) => id);
     expect(items).toEqual([...RA0_HISTORY]);
     expect(text(html)).toContain("El 23 de agosto llega a crítico en Córdoba.");
+    // Desde 2021 esta fuera de servicio (Resolucion ARN 370/2021).
+    expect(items.slice(-2)).toEqual(["outOfService", "today"]);
+    expect(text(html)).toContain("no está operando");
   });
 
   it("muestra la mision con el equipamiento, las lineas de trabajo y los servicios", () => {

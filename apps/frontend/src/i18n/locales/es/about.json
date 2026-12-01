@@ -26,7 +26,7 @@
   "intro": {
     "title": "Qué es",
     "reactor": "El RA-0 es el reactor nuclear de investigación de la Universidad Nacional de Córdoba, en la Facultad de Ciencias Exactas, Físicas y Naturales. Se utiliza en la formación de estudiantes de grado y posgrado y en prácticas y experimentos.",
-    "core": "Es un conjunto crítico que opera a una potencia del orden de 1 W, tan baja que el núcleo no necesita refrigeración. El combustible se dispone en forma de corona circular entre dos tanques concéntricos de aluminio llenos de agua, que actúa como moderador, y lo rodea un reflector de grafito.",
+    "core": "Es un conjunto crítico diseñado para operar a una potencia del orden de 1 W, tan baja que el núcleo no necesita refrigeración. El combustible se dispone en forma de corona circular entre dos tanques concéntricos de aluminio llenos de agua, que actúa como moderador, y lo rodea un reflector de grafito.",
     "system": "El presente sistema (SSE) provee a los estudiantes una vista en vivo y un archivo histórico de las variables operativas del reactor durante prácticas y experimentos, sin permitir ningún tipo de control sobre la planta."
   },
   "facts": {
@@ -34,11 +34,11 @@
     "items": {
       "type": {
         "label": "Tipo",
-        "value": "Conjunto crítico de tipo tanque"
+        "value": "Tanque"
       },
       "power": {
         "label": "Potencia",
-        "value": "1 W (hasta 10 W en transitorios)"
+        "value": "1 W (picos de 10 W)"
       },
       "thermalFlux": {
         "label": "Flujo neutrónico térmico",
@@ -46,31 +46,31 @@
       },
       "core": {
         "label": "Núcleo",
-        "value": "Corona circular, 70 L de volumen activo"
+        "value": "Corona circular, 70 L"
       },
       "fuel": {
         "label": "Combustible",
-        "value": "Barras de UO₂ enriquecido al 20 % en U-235, con vaina de aluminio"
+        "value": "UO₂ al 20 %"
       },
       "moderator": {
         "label": "Moderador",
-        "value": "Agua liviana desmineralizada"
+        "value": "Agua liviana"
       },
       "coolant": {
         "label": "Refrigeración",
-        "value": "No requiere: el calor pasa al moderador por convección natural"
+        "value": "No requiere"
       },
       "reflector": {
         "label": "Reflector",
-        "value": "Grafito, con tapa de parafina"
+        "value": "Grafito"
       },
       "controlRods": {
         "label": "Barras de control",
-        "value": "4, de cadmio con vaina de acero inoxidable"
+        "value": "4, de cadmio"
       },
       "shutdown": {
         "label": "Sistemas de parada",
-        "value": "2: caída de las barras y vaciado del moderador"
+        "value": "2 independientes"
       },
       "firstCriticality": {
         "label": "Primera criticidad",
@@ -101,9 +101,13 @@
         "when": "1992",
         "text": "El núcleo vuelve a Córdoba y el RA-0 retoma la formación de profesionales."
       },
+      "outOfService": {
+        "when": "2021",
+        "text": "La ARN no renueva la licencia de operación y, desde el 10 de octubre, el RA-0 queda fuera de servicio hasta completar la revisión de seguridad y las mejoras pendientes."
+      },
       "today": {
         "when": "Hoy",
-        "text": "Es uno de los dos reactores universitarios en operación del país, junto al RA-4 de Rosario."
+        "text": "Tiene una Licencia de Parada Prolongada, otorgada por la ARN en abril de 2022: no está operando."
       }
     }
   },
@@ -136,5 +140,14 @@
       "theses": "Dirección de tesis, trabajos integradores y prácticas profesionales supervisadas.",
       "technicalSchools": "Trabajos con los colegios técnicos Roca y Villada."
     }
+  },
+  "location": {
+    "title": "Ubicación",
+    "alt": "Mapa de Ciudad Universitaria, en Córdoba, con la ubicación del RA-0 marcada en la Facultad de Ciencias Exactas, Físicas y Naturales",
+    "place": "Facultad de Ciencias Exactas, Físicas y Naturales",
+    "campus": "Ciudad Universitaria",
+    "street": "Av. Vélez Sarsfield 1600",
+    "city": "Córdoba, Argentina",
+    "attribution": "© colaboradores de OpenStreetMap"
   }
 }

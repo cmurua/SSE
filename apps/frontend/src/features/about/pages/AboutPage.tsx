@@ -4,12 +4,13 @@
 //   3. la historia, como linea de tiempo (horizontal en pantallas anchas,
 //      vertical en el celular);
 //   4. lo que se hace en el RA-0: mision (con el equipamiento), lineas de
-//      trabajo y servicios a terceros.
+//      trabajo y servicios a terceros;
+//   5. la ubicacion: el mapa y la direccion.
 // Los datos estan en ../content/ra0.ts, con la fuente de cada uno anotada
 // (en la pantalla no se citan); los textos, en about.json.
 import { useTranslation } from "react-i18next";
 import { Photo } from "@/components/ui/Photo";
-import { RA0_PHOTOS } from "@/content/photos";
+import { RA0_LOCATION_MAP, RA0_PHOTOS } from "@/content/photos";
 import {
   RA0_FACTS,
   RA0_HIGHLIGHTS,
@@ -105,7 +106,7 @@ export function AboutPage() {
       {/* 3. Historia */}
       <section className="card card-pad" data-section="history">
         <h3 className={kickerClass + " mb-5"}>{t("history.title")}</h3>
-        <ol className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-x-5 gap-y-6">
+        <ol className="grid grid-cols-1 md:grid-cols-4 xl:grid-cols-7 gap-x-5 gap-y-6">
           {RA0_HISTORY.map((id) => (
             <li
               key={id}
@@ -147,6 +148,30 @@ export function AboutPage() {
         />
       </div>
 
+
+      {/* 5. Ubicacion */}
+      <section className="card card-pad" data-section="location">
+        <h3 className={kickerClass + " mb-4"}>{t("location.title")}</h3>
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+          <figure className="md:col-span-8" data-location="map">
+            <img
+              src={RA0_LOCATION_MAP}
+              alt={t("location.alt")}
+              loading="lazy"
+              className="w-full rounded-lg border border-line"
+            />
+            <figcaption className="mt-1.5 text-right text-[11px] text-muted">
+              {t("location.attribution")}
+            </figcaption>
+          </figure>
+          <address className="md:col-span-4 not-italic text-[14px] leading-relaxed text-[var(--label)]">
+            <div className="font-semibold text-[var(--ink)]">{t("location.place")}</div>
+            <div>{t("location.campus")}</div>
+            <div>{t("location.street")}</div>
+            <div>{t("location.city")}</div>
+          </address>
+        </div>
+      </section>
     </div>
   );
 }

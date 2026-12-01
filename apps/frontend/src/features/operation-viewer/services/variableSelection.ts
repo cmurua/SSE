@@ -39,7 +39,8 @@ function normalize(text: string): string {
 }
 
 /** Agrupa el catalogo por subsistema, en el orden en que llega del backend,
- *  y filtra por nombre, ID o grupo. Los grupos sin coincidencias se omiten. */
+ *  y filtra por nombre (traducido o en espanol), ID o grupo, sin importar
+ *  mayusculas ni tildes. Los grupos sin coincidencias se omiten. */
 export function groupVariables(
   catalog: readonly ReactorVariable[],
   query = "",
@@ -49,7 +50,13 @@ export function groupVariables(
 
   for (const variable of catalog) {
     if (needle) {
-      const haystack = [variable.name, variable.id, variable.group, variable.group_name];
+      const haystack = [
+        variable.name,
+        variable.id,
+        variable.group,
+        variable.group_name,
+        ...(variable.search_terms ?? []),
+      ];
       if (!haystack.some((field) => normalize(field).includes(needle))) continue;
     }
     let group = groups.get(variable.group);

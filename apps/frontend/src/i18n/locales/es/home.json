@@ -1,6 +1,5 @@
 {
   "hero": {
-    "kicker": "RA-0 · UNC · FCEFyN",
     "title": "Sistema de soporte a la enseñanza",
     "subtitle": "Reactor nuclear RA-0",
     "lead": "Visualización de variables operativas con fines educativos y de capacitación. Sistema de solo lectura."
@@ -34,10 +33,6 @@
     "operations": {
       "title": "Operaciones registradas",
       "hint": "históricos disponibles"
-    },
-    "sampling": {
-      "title": "Frecuencia de muestreo",
-      "hint": "adquisición continua durante la operación"
     },
     "loading": "Cargando...",
     "error": "No se pudo obtener el dato."

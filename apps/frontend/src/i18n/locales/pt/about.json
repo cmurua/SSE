@@ -26,7 +26,7 @@
   "intro": {
     "title": "O que é",
     "reactor": "O RA-0 é o reator nuclear de pesquisa da Universidad Nacional de Córdoba, na Facultad de Ciencias Exactas, Físicas y Naturales. É utilizado na formação de estudantes de graduação e pós-graduação e em aulas práticas e experimentos.",
-    "core": "É um conjunto crítico que opera a uma potência da ordem de 1 W, tão baixa que o núcleo não precisa de refrigeração. O combustível fica disposto em forma de coroa circular entre dois tanques concêntricos de alumínio cheios de água, que atua como moderador, e é cercado por um refletor de grafite.",
+    "core": "É um conjunto crítico projetado para operar a uma potência da ordem de 1 W, tão baixa que o núcleo não precisa de refrigeração. O combustível fica disposto em forma de coroa circular entre dois tanques concêntricos de alumínio cheios de água, que atua como moderador, e é cercado por um refletor de grafite.",
     "system": "Este sistema (SSE) oferece aos estudantes uma visão ao vivo e um arquivo histórico das variáveis operacionais do reator durante aulas práticas e experimentos, sem permitir nenhum tipo de controle sobre a planta."
   },
   "facts": {
@@ -34,11 +34,11 @@
     "items": {
       "type": {
         "label": "Tipo",
-        "value": "Conjunto crítico do tipo tanque"
+        "value": "Tanque"
       },
       "power": {
         "label": "Potência",
-        "value": "1 W (até 10 W em transitórios)"
+        "value": "1 W (picos de 10 W)"
       },
       "thermalFlux": {
         "label": "Fluxo de nêutrons térmicos",
@@ -46,31 +46,31 @@
       },
       "core": {
         "label": "Núcleo",
-        "value": "Coroa circular, 70 L de volume ativo"
+        "value": "Coroa circular, 70 L"
       },
       "fuel": {
         "label": "Combustível",
-        "value": "Barras de UO₂ enriquecido a 20 % em U-235, com revestimento de alumínio"
+        "value": "UO₂ a 20 %"
       },
       "moderator": {
         "label": "Moderador",
-        "value": "Água leve desmineralizada"
+        "value": "Água leve"
       },
       "coolant": {
         "label": "Refrigeração",
-        "value": "Não requer: o calor passa ao moderador por convecção natural"
+        "value": "Não requer"
       },
       "reflector": {
         "label": "Refletor",
-        "value": "Grafite, com tampa de parafina"
+        "value": "Grafite"
       },
       "controlRods": {
         "label": "Barras de controle",
-        "value": "4, de cádmio com revestimento de aço inoxidável"
+        "value": "4, de cádmio"
       },
       "shutdown": {
         "label": "Sistemas de desligamento",
-        "value": "2: queda das barras e esvaziamento do moderador"
+        "value": "2 independentes"
       },
       "firstCriticality": {
         "label": "Primeira criticalidade",
@@ -101,9 +101,13 @@
         "when": "1992",
         "text": "O núcleo volta a Córdoba e o RA-0 retoma a formação de profissionais."
       },
+      "outOfService": {
+        "when": "2021",
+        "text": "A ARN não renova a licença de operação e, a partir de 10 de outubro, o RA-0 fica fora de serviço até concluir a revisão de segurança e as melhorias pendentes."
+      },
       "today": {
         "when": "Hoje",
-        "text": "É um dos dois reatores universitários em operação no país, junto com o RA-4 de Rosário."
+        "text": "Possui uma Licença de Parada Prolongada, concedida pela ARN em abril de 2022: não está operando."
       }
     }
   },
@@ -136,5 +140,14 @@
       "theses": "Orientação de teses, trabalhos de conclusão e estágios profissionais supervisionados.",
       "technicalSchools": "Trabalhos com as escolas técnicas Roca e Villada."
     }
+  },
+  "location": {
+    "title": "Localização",
+    "alt": "Mapa da Ciudad Universitaria, em Córdoba, com a localização do RA-0 marcada na Faculdade de Ciências Exatas, Físicas e Naturais",
+    "place": "Faculdade de Ciências Exatas, Físicas e Naturais",
+    "campus": "Ciudad Universitaria",
+    "street": "Av. Vélez Sarsfield 1600",
+    "city": "Córdoba, Argentina",
+    "attribution": "© colaboradores do OpenStreetMap"
   }
 }

@@ -3,7 +3,8 @@
 // y asi ninguna pantalla espera un import dinamico).
 import type { Resource, ResourceLanguage } from "i18next";
 
-// `variables` (nombres de las senales del catalogo) se suma en la tarea 7.4.
+// `variables`: nombres de las senales del catalogo y de sus grupos, por id
+// (tarea 7.4). Se aplican al cargar el catalogo (i18n/variableNames.ts).
 export const NAMESPACES = [
   "common",
   "auth",
@@ -12,6 +13,7 @@ export const NAMESPACES = [
   "historicals",
   "help",
   "about",
+  "variables",
 ] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 
