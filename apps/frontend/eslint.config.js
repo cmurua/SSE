@@ -31,6 +31,29 @@ export default defineConfig([
     },
   },
 
+  // Textos de la interfaz (ADR 0008, tarea 7.3): todo lo que se lee en
+  // pantalla sale de i18n. Marca el texto suelto en el JSX y los atributos
+  // que se leen (aria-label, title, alt, placeholder) escritos a mano. Los
+  // tests quedan afuera: arman casos con textos fijos a proposito.
+  {
+    files: ["src/**/*.tsx"],
+    ignores: ["src/**/*.test.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXText[value=/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/]",
+          message: "Texto fijo en el JSX: pasarlo a una clave de i18n (ADR 0008).",
+        },
+        {
+          selector:
+            "JSXAttribute[name.name=/^(aria-label|aria-description|title|alt|placeholder)$/] > Literal[value=/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/]",
+          message: "Texto fijo en un atributo que se lee: pasarlo a una clave de i18n (ADR 0008).",
+        },
+      ],
+    },
+  },
+
   // Archivos de configuracion de herramientas: corren en Node.
   {
     files: ["*.config.{js,ts}"],
