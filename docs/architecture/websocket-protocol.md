@@ -24,6 +24,13 @@ unico mensaje del cliente, `subscribe`, para elegir que variables recibir
 
 ## Autenticacion
 
+> **En transicion.** El ADR 0003 reemplaza al ADR 0005: el WebSocket va a
+> autenticarse con la cookie de sesion `sse_session`, que el navegador manda
+> solo en el handshake, y con el chequeo del header `Origin`. Desaparecen el
+> token en la URL y el cierre `4401`: sin sesion, sesion vencida u origen
+> ajeno cierran con `1008`. Esta seccion describe el mecanismo con JWT que
+> todavia corre en el codigo; se reescribe en la tarea 1.9.
+
 Todo WebSocket exige la misma sesion que REST: el **access token** JWT. El
 porque de cada decision esta en `docs/decisions/0005-autenticacion-websocket.md`.
 

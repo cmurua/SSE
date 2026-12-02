@@ -4,10 +4,11 @@
 
 - Monorepo. Backend Python + FastAPI, estilo "API modular monolitica"
   organizada por dominios. Comunicacion REST + WebSockets. Base de datos
-  PostgreSQL. Frontend React + TypeScript, cliente unicamente web. Auth
-  JWT propio (access + refresh); sin roles, todos los usuarios tienen el
-  mismo privilegio. Despliegue local/desarrollo con Docker Compose. Tests
-  unitarios solamente (sin integracion/E2E confirmados).
+  PostgreSQL. Frontend React + TypeScript, cliente unicamente web. Sesion
+  de servidor iniciada con el Autenticador de la UNC (CAS); sin roles, todos
+  los usuarios tienen el mismo privilegio. Despliegue local/desarrollo con
+  Docker Compose. Tests unitarios solamente (sin integracion/E2E
+  confirmados).
 - Modelo de datos operativos: tabla ancha, una fila por muestra temporal
   (~1 muestra/segundo), una columna por variable (~30 variables). Mismo
   esquema para tiempo real e historicos.
@@ -153,11 +154,14 @@ primero.
   backend en streaming (`GET /historicals/operations/{id}/samples.csv`,
   separado por `;` y con coma decimal, para planillas en espanol) y lo
   registra el mismo endpoint. Ambos quedan en `audit_logs` (RNF03).
-- Login: existen DOS integraciones externas distintas, no confundir:
-  1. HOY (confirmado): un modulo externo e independiente valida
-     usuario/contrasena via su propia API (`domains/auth/adapters/external_api_provider.py`).
-  2. FUTURO (mencionado en la SRS como dependencia): el SSO real de la
-     UNC. Reservado en `domains/auth/adapters/sso/` sin implementar.
+- Login: el SSE delega el inicio de sesion en el Autenticador de la UNC
+  (Apereo CAS), siguiendo el patron de los templates de la UNC. El backend
+  recibe y valida el ticket de CAS, crea una sesion de servidor en Postgres
+  (`user_sessions`) y la identifica con la cookie `sse_session`; el
+  navegador nunca maneja tokens. Puede ingresar toda persona que CAS
+  autentique. En desarrollo, sin dominio ni alta en la UNC, se usa un CAS
+  simulado (`infra/cas-mock/`, tarea 1.6) que nunca forma parte de un
+  despliegue. Ver `docs/decisions/0003-autenticacion-con-cas.md`.
 - Formato exacto del mensaje MQTT de la FPGA y protocolo de lectura de la
   PC principal (pull vs. push): sin confirmar. El backend acepta hoy un
   superconjunto de formatos probables y la fuente de muestras esta detras
@@ -167,9 +171,8 @@ primero.
   del prototipo de frontend (`SSE V1.zip`, `mockData.jsx`). La lista real
   de variables/IDs/unidades debe confirmarse con el SIR/SSO antes de
   cerrar el modelo de datos (`app/domains/reactor_data/`).
-- Rate limiting / bloqueo de intentos fallidos (RF03): implementado hoy
-  como tabla en Postgres (`login_attempts`); si la concurrencia real lo
-  justifica, evaluar Redis a futuro.
+- Bloqueo por intentos fallidos (RF03): queda a cargo de CAS. El SSE nunca
+  recibe la contrasena, asi que no puede contar intentos (ADR 0003).
 
 ## Riesgos de esta estructura
 
@@ -194,5 +197,5 @@ primero.
 ## Evoluciones futuras
 
 - Imagenes Docker de produccion (multi-stage) + `infra/nginx/`.
-- Redis para rate limiting / pub-sub de WebSocket si crece la concurrencia.
+- Redis para pub-sub de WebSocket si crece la concurrencia.
 - Tests de integracion/E2E si el alcance del proyecto lo requiere mas adelante.

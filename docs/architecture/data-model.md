@@ -103,9 +103,33 @@ convierte datos: elimina las columnas viejas y crea las nuevas, dejando
 en NULL las muestras ya cargadas. En desarrollo se regeneran con
 `scripts/db/seed.py --reset`.
 
-## refresh_tokens / login_attempts
-Soporte de auth (RF01-03): revocacion de sesion y control de intentos
-fallidos.
+## user_sessions
+Sesiones de servidor del login con CAS (RF01-02, ADR 0003). Se implementa
+en la tarea 1.7. Una fila por sesion abierta:
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | `String(64)`, PK | sha256 (hex) del valor de la cookie `sse_session`. Nunca el valor en claro: una base filtrada no sirve para suplantar a nadie. |
+| `user_id` | `String`, indice | `_id` de CAS. |
+| `cas_user` | `String` | El `user` de CAS (el principal). |
+| `names` | `String`, nullable | Atributo `names` de CAS, si viene. |
+| `last_names` | `String`, nullable | Atributo `lastNames` de CAS, si viene. |
+| `service_ticket_hash` | `String(64)`, unico, indice | sha256 del service ticket con el que se creo la sesion. Es la clave con la que CAS pide el Single Logout. |
+| `ip_address` | `String` | |
+| `created_at` | `DateTime(tz)` | |
+| `last_seen_at` | `DateTime(tz)` | Ultima actividad; base del vencimiento por inactividad (`SESSION_IDLE_MINUTES`). |
+| `expires_at` | `DateTime(tz)`, indice | Vencimiento absoluto: `created_at + SESSION_MAX_HOURS`. |
+
+Logout, Single Logout y el vencimiento borran la fila; las vencidas se
+purgan al crear sesiones nuevas.
+
+No hay tabla de usuarios: puede ingresar toda persona que CAS autentique,
+sin roles. El bloqueo por intentos fallidos (RF03) queda a cargo de CAS, asi
+que no hay tabla de intentos.
+
+Reemplaza a `refresh_tokens` y `login_attempts`, del esquema de JWT propio
+que se descarto. Sus migraciones las borran: `login_attempts` en la tarea
+1.4 y `refresh_tokens` en la 1.7.
 
 ## audit_logs
 Trazabilidad (RNF03): accesos, errores, exportaciones, consultas,
