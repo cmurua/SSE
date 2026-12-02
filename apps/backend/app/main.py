@@ -16,13 +16,16 @@ from app.config.logging import configure_logging
 from app.config.settings import get_settings
 from app.core.exceptions import websocket_exception_handler
 from app.db.session import get_db
+from app.domains.auth.cas import TICKET_QUERY_PARAM
 from app.domains.reactor_state.router import publish_state_changed
 from app.domains.realtime.service import RealtimeService
 from app.websocket.dependencies import ACCESS_TOKEN_QUERY_PARAM
 from app.websocket.manager import manager
 
 settings = get_settings()
-configure_logging(settings.log_level, redact_query_params=[ACCESS_TOKEN_QUERY_PARAM])
+configure_logging(
+    settings.log_level, redact_query_params=[ACCESS_TOKEN_QUERY_PARAM, TICKET_QUERY_PARAM]
+)
 
 
 @asynccontextmanager

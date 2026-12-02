@@ -20,6 +20,9 @@ dependencies = [
     # Cliente MQTT asincronico (envoltorio de paho sobre asyncio): recibe la
     # senal SERMO que publica la FPGA. Ver docs/decisions/0004-representacion-sermo.md.
     "aiomqtt>=2.3",
+    # Parseo seguro del XML que llega de CAS (validacion de tickets y Single
+    # Logout): rechaza entidades y DTDs. Ver app/domains/auth/cas/validator.py.
+    "defusedxml>=0.7",
 ]
 
 [project.optional-dependencies]
