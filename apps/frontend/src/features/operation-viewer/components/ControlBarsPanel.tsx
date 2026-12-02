@@ -122,7 +122,9 @@ function ControlBar({
           <div className="absolute inset-x-0 bottom-0 h-1.5 rod-core" />
         </div>
       </div>
-      <div className="mt-1.5 text-[11px] font-semibold text-center leading-tight">
+      {/* text-balance reparte el nombre en renglones parejos: en portugues
+          ("Posição Barra de Controle 2") no queda el numero solo abajo. */}
+      <div className="mt-1.5 text-[11px] font-semibold text-center leading-tight text-balance">
         {variable.name}
       </div>
       <div className="text-[9px] uppercase tracking-wider text-muted font-mono">{variable.id}</div>
