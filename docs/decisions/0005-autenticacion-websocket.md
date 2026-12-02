@@ -1,8 +1,16 @@
 # ADR 0005 — Autenticacion de los WebSocket con el access token
 
+> **Reemplazado por el ADR 0003** (`0003-autenticacion-con-cas.md`). El SSE
+> dejo el JWT propio por la sesion de servidor iniciada con CAS. El
+> WebSocket ahora se autentica con la cookie de sesion, que el navegador
+> manda solo en el handshake, y con el chequeo del header `Origin` contra
+> Cross-Site WebSocket Hijacking. Desaparecen el token en la URL y el cierre
+> `4401`: sin sesion, sesion vencida u origen ajeno cierran con `1008`. Se
+> conserva este ADR como registro historico.
+
 ## Estado
-Aceptado. Cierra la tarea 2.3 y habilita los WebSocket de los Milestones 2
-y 3 (`reactor.state`, `realtime.samples`).
+Reemplazado por ADR 0003. Fue aceptado al cerrar la tarea 2.3 y habilito los
+WebSocket de los Milestones 2 y 3 (`reactor.state`, `realtime.samples`).
 
 ## Contexto
 Los endpoints REST exigen sesion con `get_current_user()` (tarea 1.6), que

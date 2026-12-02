@@ -77,8 +77,9 @@ comandos.
 ## Stack confirmado
 
 Backend Python/FastAPI · PostgreSQL · REST + WebSockets · Frontend
-React + TypeScript · Auth JWT propio (access + refresh) · Docker Compose
-para desarrollo local · Tests unitarios (pytest / vitest).
+React + TypeScript · Inicio de sesion con el Autenticador de la UNC (CAS)
+y sesion de servidor (ver `docs/decisions/0003-autenticacion-con-cas.md`) ·
+Docker Compose para desarrollo local · Tests unitarios (pytest / vitest).
 
 Ver `docs/architecture/overview.md` para el detalle de que esta
 **confirmado** vs. **asumido**.

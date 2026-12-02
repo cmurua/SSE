@@ -10,6 +10,11 @@ npm run dev
 
 ### Sesion de desarrollo (mientras no exista el login)
 
+> **En transicion.** El login va a ser con el Autenticador de la UNC (CAS)
+> y una sesion de servidor por cookie (ADR 0003): desaparecen el access token
+> y el refresh token. Lo que sigue describe el mecanismo provisorio que
+> todavia corre en el codigo; se reescribe en la tarea 1.13.
+
 Todo lo protegido (REST y WebSocket) exige un access token, y el login
 todavia no funciona (tareas 1.4, 1.5, 1.7 y 1.8). Para probar mientras tanto,
 el backend emite un token de desarrollo:
