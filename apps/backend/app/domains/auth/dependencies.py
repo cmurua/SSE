@@ -1,70 +1,81 @@
-# Composition root de autenticacion: expone get_current_user() para proteger
-# endpoints REST. La identidad la establece CAS de la UNC (ver
-# docs/decisions/0003-autenticacion-con-cas.md); mientras REST y WebSocket no
-# pasen a la sesion de servidor (tareas 1.8 y 1.9), se sigue leyendo del
-# access token propio.
+# Composition root de autenticacion: arma el validador de CAS y el servicio de
+# sesiones, y expone get_current_user() para proteger endpoints REST. La
+# identidad la establece CAS de la UNC y se guarda en una sesion de servidor
+# (ver docs/decisions/0003-autenticacion-con-cas.md).
+#
+# Es el unico lugar que sabe que validador concreto se usa: los tests lo
+# reemplazan con `app.dependency_overrides[get_ticket_validator]`.
+#
+# El WebSocket todavia se autentica con el access token propio, hasta la
+# tarea 1.9 (ver app/websocket/dependencies.py).
+from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import Depends, HTTPException
+from fastapi.security import APIKeyCookie
+from sqlalchemy.orm import Session
 
-from app.core.exceptions import ExpiredTokenError, TokenError
-from app.core.security import decode_access_token
+from app.config.settings import Settings, get_settings
+from app.core.exceptions import SessionRequiredError
+from app.db.session import get_db
+from app.domains.auth.cas import CasTicketValidator, TicketValidator
+from app.domains.auth.repository import SessionRepository
 from app.domains.auth.schemas import AuthenticatedUser
+from app.domains.auth.service import AuthService
 
-# auto_error=False: la ausencia del header llega como None y el 401 lo
-# construimos nosotros. FastAPI 0.142 ya responde 401 con WWW-Authenticate por
-# su cuenta (versiones viejas devolvian 403), asi que esto no corrige un bug:
-# es para no depender de un default que ya cambio una vez, y para que los tres
-# modos de falla -- falta, expiro, invalido -- salgan del mismo lugar, con el
-# mismo formato y en el mismo idioma que el resto de la API.
-bearer_scheme = HTTPBearer(auto_error=False, description="Access token (JWT)")
+# Convencion de `connect-cas2`, la libreria de los templates de la UNC: un
+# request AJAX sin sesion recibe 418, y el SPA lo trata como "Se cerro la
+# sesion". Un 401 no sirve para eso: no hay credenciales que el navegador
+# pueda volver a mandar, hay que pasar de nuevo por CAS.
+SESSION_REQUIRED_STATUS = 418
+SESSION_REQUIRED_DETAIL = "Sesión inexistente o vencida"
+
+# auto_error=False: sin cookie llega None y el 418 lo armamos nosotros (por
+# defecto seria un 401). Se usa APIKeyCookie y no request.cookies para que
+# /docs muestre los endpoints protegidos con su candado.
+session_cookie = APIKeyCookie(
+    name=get_settings().session_cookie_name,
+    auto_error=False,
+    description="Cookie de la sesion de servidor; se obtiene con GET /auth/login.",
+)
+
+SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
-def _unauthorized(detail: str, error: str | None = None) -> HTTPException:
-    """401 con el challenge que pide el RFC 6750.
+def get_ticket_validator(settings: SettingsDep) -> TicketValidator:
+    return CasTicketValidator(settings)
 
-    Sin el header WWW-Authenticate la respuesta no es un desafio valido: un
-    cliente generico no sabria que se espera un bearer token. El parametro
-    `error` solo se incluye cuando SI llego un token y fallo; si no llego
-    ninguno, el RFC pide el challenge pelado (seccion 3).
-    """
-    challenge = "Bearer" if error is None else f'Bearer error="{error}"'
-    return HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail=detail,
-        headers={"WWW-Authenticate": challenge},
-    )
+
+def get_auth_service(
+    db: Annotated[Session, Depends(get_db)],
+    validator: Annotated[TicketValidator, Depends(get_ticket_validator)],
+    settings: SettingsDep,
+) -> AuthService:
+    return AuthService(validator, SessionRepository(db), settings)
+
+
+AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+
+def session_required() -> HTTPException:
+    return HTTPException(status_code=SESSION_REQUIRED_STATUS, detail=SESSION_REQUIRED_DETAIL)
 
 
 def get_current_user(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    raw: Annotated[str | None, Depends(session_cookie)], service: AuthServiceDep
 ) -> AuthenticatedUser:
-    """Identidad detras del access token, o 401.
+    """Usuario de la sesion de la cookie, o 418.
 
-    No hay roles (confirmado): la unica distincion es autenticado o no, asi
-    que esta dependency es todo lo que hace falta para marcar un endpoint como
-    "requiere sesion".
-
-    La identidad sale del token y no de la base: el `sub` es el usuario que
-    ya se autentico al emitirlo. No hay tabla de usuarios -- puede entrar
-    toda persona que CAS autentique -- asi que no hay a quien consultar.
+    No hay roles (confirmado): la unica distincion es con o sin sesion, asi
+    que esta dependency es todo lo que hace falta para marcar un endpoint
+    como "requiere sesion".
     """
-    if credentials is None:
-        raise _unauthorized("Falta el token de acceso")
-
+    if not raw:
+        raise session_required()
     try:
-        claims = decode_access_token(credentials.credentials)
-    except ExpiredTokenError as error:
-        # Se distingue del resto porque es el unico caso recuperable: el
-        # cliente puede renovar y reintentar (ver services/api/httpClient.ts).
-        raise _unauthorized("El token expiro", error="invalid_token") from error
-    except TokenError as error:
-        # Firma invalida, malformado, o un refresh token usado como access.
-        # Los tres son el mismo caso para el cliente: el token no sirve.
-        raise _unauthorized("Token invalido", error="invalid_token") from error
-
-    return AuthenticatedUser(username=claims["sub"])
+        return service.resolve(raw, datetime.now(UTC))
+    except SessionRequiredError:
+        raise session_required() from None
 
 
 # Alias para que proteger un endpoint sea una anotacion y no cuatro lineas:

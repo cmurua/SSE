@@ -40,8 +40,8 @@ ReactorStateServiceDep = Annotated[ReactorStateService, Depends(get_reactor_stat
 
 
 # La proteccion va por endpoint y no en el include_router: este router tiene
-# tambien el WebSocket, y HTTPBearer no sirve en un handshake WS. El WS se
-# protege con `user: CurrentUserWS` (app/websocket/dependencies.py).
+# tambien el WebSocket, que rechaza con codigos de cierre y no con un status
+# HTTP. El WS se protege con `user: CurrentUserWS` (app/websocket/dependencies.py).
 @router.get("")
 async def get_reactor_state(
     user: CurrentUser, service: ReactorStateServiceDep

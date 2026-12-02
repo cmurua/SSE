@@ -15,12 +15,13 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.composition import ReactorRuntime
-from app.core.security import create_access_token, create_refresh_token
+from app.core.security import create_access_token
 from app.domains.reactor_state.router import get_reactor_state_service
 from app.main import app
 from app.mqtt.schemas import SermoSignal
 from app.websocket.manager import manager
 from tests.domains.reactor_state.test_service import build_service
+from tests.sessions import session_headers
 
 URL = "/api/v1/reactor-state"
 WS_URL = f"{URL}/ws"
@@ -33,7 +34,7 @@ def service():
 
 
 @pytest.fixture
-def client(service) -> TestClient:
+def client(service, fake_sessions: None) -> TestClient:
     # Sin `with`: no se dispara el lifespan, asi que no hace falta el broker
     # ni la base. Por lo mismo `app.state` no tiene el servicio y hay que
     # inyectarlo con un override.
@@ -42,27 +43,14 @@ def client(service) -> TestClient:
     app.dependency_overrides.pop(get_reactor_state_service, None)
 
 
-def auth(username: str = "jperez") -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_access_token(username)}"}
-
-
-def test_sin_token_devuelve_401(client: TestClient):
+def test_sin_sesion_devuelve_418(client: TestClient):
     response = client.get(URL)
 
-    assert response.status_code == 401
-    assert response.headers["WWW-Authenticate"] == "Bearer"
-
-
-def test_un_refresh_token_no_alcanza(client: TestClient):
-    response = client.get(
-        URL, headers={"Authorization": f"Bearer {create_refresh_token('jperez')}"}
-    )
-
-    assert response.status_code == 401
+    assert response.status_code == 418
 
 
 def test_reactor_detenido(client: TestClient):
-    response = client.get(URL, headers=auth())
+    response = client.get(URL, headers=session_headers())
 
     assert response.status_code == 200
     body = response.json()
@@ -75,7 +63,7 @@ def test_reactor_detenido(client: TestClient):
 async def test_reactor_operando_incluye_la_operacion_en_curso(service, client: TestClient):
     await service.apply_signal(SermoSignal(sermo=True))
 
-    response = client.get(URL, headers=auth())
+    response = client.get(URL, headers=session_headers())
 
     assert response.status_code == 200
     body = response.json()
@@ -89,7 +77,7 @@ async def test_al_detenerse_ya_no_informa_operacion(service, client: TestClient)
     await service.apply_signal(SermoSignal(sermo=True))
     await service.apply_signal(SermoSignal(sermo=False))
 
-    body = client.get(URL, headers=auth()).json()
+    body = client.get(URL, headers=session_headers()).json()
 
     assert body["sermo"] is False
     assert body["status"] == "DETENIDO"
@@ -101,23 +89,23 @@ async def test_expone_si_la_senal_esta_llegando(service, client: TestClient):
     # es lo mismo que "detenido" (issues 2.6 y 2.7).
     await service.apply_signal(SermoSignal(sermo=True))
     await service.set_source_connected(True)
-    assert client.get(URL, headers=auth()).json()["source_connected"] is True
+    assert client.get(URL, headers=session_headers()).json()["source_connected"] is True
 
     await service.set_source_connected(False)
 
-    body = client.get(URL, headers=auth()).json()
+    body = client.get(URL, headers=session_headers()).json()
     assert body["source_connected"] is False
     assert body["sermo"] is True
 
 
-async def test_lee_el_servicio_que_armo_el_lifespan(service, monkeypatch):
+async def test_lee_el_servicio_que_armo_el_lifespan(service, monkeypatch, fake_sessions):
     # Sin override: verifica el cableado real con app.state. Si el router
     # construyera su propio servicio, responderia "detenido" aunque el del
     # lifespan este operando.
     await service.apply_signal(SermoSignal(sermo=True))
     monkeypatch.setattr(app.state, "reactor_state_service", service, raising=False)
 
-    response = TestClient(app).get(URL, headers=auth())
+    response = TestClient(app).get(URL, headers=session_headers())
 
     assert response.status_code == 200
     assert response.json()["sermo"] is True
@@ -155,7 +143,8 @@ def live(monkeypatch):
 
 
 def ws_url(username: str = "jperez") -> str:
-    # Como lo hace el navegador: el token en el query param.
+    # Como lo hace el navegador: el token en el query param. El WebSocket
+    # sigue con el access token hasta la tarea 1.9.
     return f"{WS_URL}?access_token={create_access_token(username)}"
 
 

@@ -35,4 +35,4 @@ def log_export(
     service: ExportsServiceDep,
 ) -> None:
     """Registra una imagen exportada desde Tiempo Real o un historico."""
-    service.log_image_export(user.username, ip, body)
+    service.log_image_export(user.id, ip, body)

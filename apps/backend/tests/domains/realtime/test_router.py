@@ -18,13 +18,14 @@ from app.mqtt.schemas import SermoSignal
 from app.websocket.events import WSCloseCode
 from tests.domains.reactor_state.test_router import receive
 from tests.domains.reactor_state.test_service import build_service
+from tests.sessions import session_headers
 
 URL = "/api/v1/realtime"
 WS_URL = f"{URL}/ws"
 
 
 @pytest.fixture
-def live(monkeypatch):
+def live(monkeypatch, fake_sessions):
     service, _, acquisition = build_service()
     runtime = ReactorRuntime(state_service=service, acquisition=acquisition, subscriber=None)
     monkeypatch.setattr(main, "build_reactor_runtime", lambda settings: runtime)
@@ -33,11 +34,8 @@ def live(monkeypatch):
 
 
 def ws_url() -> str:
+    # El WebSocket sigue con el access token hasta la tarea 1.9.
     return f"{WS_URL}?access_token={create_access_token('jperez')}"
-
-
-def auth() -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_access_token('jperez')}"}
 
 
 def arrancar(client, service) -> str:
@@ -137,15 +135,15 @@ def test_el_evento_sample_tiene_exactamente_la_forma_documentada(live):
 def test_status_exige_sesion(live):
     client, _, _ = live
 
-    assert client.get(f"{URL}/status").status_code == 401
+    assert client.get(f"{URL}/status").status_code == 418
 
 
 def test_status_sigue_a_sermo(live):
     client, service, _ = live
 
-    detenido = client.get(f"{URL}/status", headers=auth()).json()
+    detenido = client.get(f"{URL}/status", headers=session_headers()).json()
     arrancar(client, service)
-    operando = client.get(f"{URL}/status", headers=auth()).json()
+    operando = client.get(f"{URL}/status", headers=session_headers()).json()
 
     assert detenido["enabled"] is False
     assert detenido["reason"]

@@ -16,7 +16,8 @@ from sqlalchemy import text
 from app.domains.reactor_data.models import ReactorSample
 from app.domains.reactor_data.variable_catalog import REACTOR_VARIABLES
 from app.domains.realtime.schemas import RealtimeSample
-from tests.domains.historicals.test_router import add_operation, auth, local
+from tests.domains.historicals.test_router import add_operation, local
+from tests.sessions import session_headers
 
 OPERATION_ID = "OP-2025-001"
 STARTED_AT = local(2025, 3, 10, 9, 0)
@@ -25,7 +26,7 @@ SAMPLES_URL = f"{DETAIL_URL}/samples"
 
 
 def get_samples(client: TestClient, **params) -> dict:
-    response = client.get(SAMPLES_URL, params=params, headers=auth())
+    response = client.get(SAMPLES_URL, params=params, headers=session_headers())
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -59,8 +60,8 @@ def minuto(db_session) -> None:
 # --- Detalle ----------------------------------------------------------------
 
 
-def test_detalle_sin_token_devuelve_401(client: TestClient):
-    assert client.get(DETAIL_URL).status_code == 401
+def test_detalle_sin_sesion_devuelve_418(client: TestClient):
+    assert client.get(DETAIL_URL).status_code == 418
 
 
 def test_detalle_lleva_el_resumen_las_notas_y_las_muestras(client, db_session):
@@ -74,7 +75,7 @@ def test_detalle_lleva_el_resumen_las_notas_y_las_muestras(client, db_session):
         notes="Calibracion rutinaria.",
     )
 
-    response = client.get(DETAIL_URL, headers=auth())
+    response = client.get(DETAIL_URL, headers=session_headers())
 
     assert response.status_code == 200
     body = response.json()
@@ -93,7 +94,7 @@ def test_detalle_lleva_el_resumen_las_notas_y_las_muestras(client, db_session):
 def test_detalle_de_una_operacion_sin_muestras(client, db_session):
     add_operation(db_session, OPERATION_ID, STARTED_AT, samples=0)
 
-    body = client.get(DETAIL_URL, headers=auth()).json()
+    body = client.get(DETAIL_URL, headers=session_headers()).json()
 
     assert body["sample_count"] == 0
     assert body["first_sample_at"] is None
@@ -104,11 +105,11 @@ def test_detalle_no_cuenta_las_muestras_de_otra_operacion(client, db_session):
     add_operation(db_session, OPERATION_ID, STARTED_AT, samples=3)
     add_operation(db_session, "OP-2025-002", local(2025, 3, 11), samples=7)
 
-    assert client.get(DETAIL_URL, headers=auth()).json()["sample_count"] == 3
+    assert client.get(DETAIL_URL, headers=session_headers()).json()["sample_count"] == 3
 
 
 def test_detalle_de_una_operacion_inexistente_devuelve_404(client: TestClient):
-    response = client.get(DETAIL_URL, headers=auth())
+    response = client.get(DETAIL_URL, headers=session_headers())
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Operacion no encontrada"}
@@ -117,14 +118,14 @@ def test_detalle_de_una_operacion_inexistente_devuelve_404(client: TestClient):
 def test_detalle_de_la_operacion_abierta_devuelve_404(client, db_session):
     add_operation(db_session, OPERATION_ID, STARTED_AT, minutes=None, samples=3)
 
-    assert client.get(DETAIL_URL, headers=auth()).status_code == 404
+    assert client.get(DETAIL_URL, headers=session_headers()).status_code == 404
 
 
 # --- Series: ventana completa -----------------------------------------------
 
 
-def test_series_sin_token_devuelve_401(client: TestClient):
-    assert client.get(SAMPLES_URL, params={"variables": "LOGA1"}).status_code == 401
+def test_series_sin_sesion_devuelve_418(client: TestClient):
+    assert client.get(SAMPLES_URL, params={"variables": "LOGA1"}).status_code == 418
 
 
 def test_ventana_completa(client, minuto):
@@ -341,7 +342,7 @@ def test_operacion_de_3_horas_se_reduce_a_2000_puntos_en_menos_de_1_s(client, db
     )
 
     started = time.perf_counter()
-    response = client.get(SAMPLES_URL, params={"variables": "LOGA1,POTM4"}, headers=auth())
+    response = client.get(SAMPLES_URL, params={"variables": "LOGA1,POTM4"}, headers=session_headers())
     elapsed = time.perf_counter() - started
 
     assert response.status_code == 200
@@ -356,7 +357,7 @@ def test_operacion_de_3_horas_se_reduce_a_2000_puntos_en_menos_de_1_s(client, db
 
 
 def test_series_de_una_operacion_inexistente_devuelve_404(client: TestClient):
-    response = client.get(SAMPLES_URL, params={"variables": "LOGA1"}, headers=auth())
+    response = client.get(SAMPLES_URL, params={"variables": "LOGA1"}, headers=session_headers())
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Operacion no encontrada"}
@@ -365,13 +366,13 @@ def test_series_de_una_operacion_inexistente_devuelve_404(client: TestClient):
 def test_series_de_la_operacion_abierta_devuelve_404(client, db_session):
     add_operation(db_session, OPERATION_ID, STARTED_AT, minutes=None, samples=3)
 
-    response = client.get(SAMPLES_URL, params={"variables": "LOGA1"}, headers=auth())
+    response = client.get(SAMPLES_URL, params={"variables": "LOGA1"}, headers=session_headers())
 
     assert response.status_code == 404
 
 
 def test_variable_inexistente_devuelve_422_y_la_nombra(client, minuto):
-    response = client.get(SAMPLES_URL, params={"variables": "LOGA1,NOEXISTE"}, headers=auth())
+    response = client.get(SAMPLES_URL, params={"variables": "LOGA1,NOEXISTE"}, headers=session_headers())
 
     assert response.status_code == 422
     [error] = response.json()["detail"]
@@ -389,7 +390,7 @@ def test_hasta_8_variables_es_valido(client, minuto):
 def test_mas_de_8_variables_devuelve_422(client, minuto):
     nine = ",".join(variable["id"] for variable in REACTOR_VARIABLES[:9])
 
-    response = client.get(SAMPLES_URL, params={"variables": nine}, headers=auth())
+    response = client.get(SAMPLES_URL, params={"variables": nine}, headers=session_headers())
 
     assert response.status_code == 422
     [error] = response.json()["detail"]
@@ -415,6 +416,6 @@ def test_mas_de_8_variables_devuelve_422(client, minuto):
     ],
 )
 def test_parametros_invalidos_devuelven_422(client, minuto, params: dict):
-    response = client.get(SAMPLES_URL, params=params, headers=auth())
+    response = client.get(SAMPLES_URL, params=params, headers=session_headers())
 
     assert response.status_code == 422

@@ -21,14 +21,15 @@ from tests.domains.historicals.test_operation_detail import (
     STARTED_AT,
     minuto,  # noqa: F401 (fixture)
 )
-from tests.domains.historicals.test_router import add_operation, auth
+from tests.domains.historicals.test_router import add_operation
+from tests.sessions import session_headers
 
 CSV_URL = f"{DETAIL_URL}/samples.csv"
 
 
 def get_csv(client: TestClient, **params) -> tuple[list[str], list[list[str]]]:
     """Encabezado y filas, parseados como una planilla en espanol."""
-    response = client.get(CSV_URL, params=params, headers=auth())
+    response = client.get(CSV_URL, params=params, headers=session_headers())
     assert response.status_code == 200, response.text
     text = response.content.decode("utf-8")
     assert text.startswith(BOM)
@@ -48,19 +49,19 @@ def number(cell: str) -> float:
 # --- Sesion y errores -------------------------------------------------------
 
 
-def test_sin_token_devuelve_401(client: TestClient):
-    assert client.get(CSV_URL).status_code == 401
+def test_sin_sesion_devuelve_418(client: TestClient):
+    assert client.get(CSV_URL).status_code == 418
 
 
 def test_operacion_inexistente_devuelve_404(client: TestClient):
-    response = client.get(CSV_URL, headers=auth())
+    response = client.get(CSV_URL, headers=session_headers())
     assert response.status_code == 404
     assert response.json() == {"detail": "Operacion no encontrada"}
 
 
 def test_operacion_abierta_devuelve_404(client, db_session):
     add_operation(db_session, OPERATION_ID, STARTED_AT, minutes=None, samples=5)
-    assert client.get(CSV_URL, headers=auth()).status_code == 404
+    assert client.get(CSV_URL, headers=session_headers()).status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -75,7 +76,7 @@ def test_operacion_abierta_devuelve_404(client, db_session):
     ],
 )
 def test_parametros_invalidos_devuelven_422(client, minuto, params):  # noqa: F811
-    assert client.get(CSV_URL, params=params, headers=auth()).status_code == 422
+    assert client.get(CSV_URL, params=params, headers=session_headers()).status_code == 422
 
 
 # --- Archivo ------------------------------------------------------------------
@@ -83,7 +84,7 @@ def test_parametros_invalidos_devuelven_422(client, minuto, params):  # noqa: F8
 
 def test_cabeceras_de_descarga(client, minuto):  # noqa: F811
     response = client.get(
-        CSV_URL, params={"variables": "LOGA1,POTM4", "start": 10, "end": 20}, headers=auth()
+        CSV_URL, params={"variables": "LOGA1,POTM4", "start": 10, "end": 20}, headers=session_headers()
     )
     assert response.headers["content-type"] == "text/csv; charset=utf-8"
     assert response.headers["content-disposition"] == (
@@ -92,7 +93,7 @@ def test_cabeceras_de_descarga(client, minuto):  # noqa: F811
 
 
 def test_sin_ventana_el_nombre_cubre_la_operacion_entera(client, minuto):  # noqa: F811
-    response = client.get(CSV_URL, params={"variables": "POTM4"}, headers=auth())
+    response = client.get(CSV_URL, params={"variables": "POTM4"}, headers=session_headers())
     assert 'filename="SSE_OP-2025-001_POTM4_00h00m00s-00h01m00s.csv"' in (
         response.headers["content-disposition"]
     )
@@ -140,7 +141,7 @@ def test_sin_variables_van_todas_las_del_catalogo(client, minuto):  # noqa: F811
         assert header[1:] == [f"{v['id']} [{v['unit']}]" for v in REACTOR_VARIABLES]
         assert len(rows) == 60
 
-    response = client.get(CSV_URL, headers=auth())
+    response = client.get(CSV_URL, headers=session_headers())
     assert "_todas_" in response.headers["content-disposition"]
 
 
@@ -195,7 +196,7 @@ def test_lee_la_base_con_un_cursor_del_lado_del_servidor(client, db_session, min
 
 
 def test_cada_descarga_queda_registrada(client, db_session, minuto):  # noqa: F811
-    client.get(CSV_URL, params={"variables": "LOGA1", "start": 10, "end": 20}, headers=auth())
+    client.get(CSV_URL, params={"variables": "LOGA1", "start": 10, "end": 20}, headers=session_headers())
 
     [entry] = db_session.scalars(select(AuditLog)).all()
     assert entry.user == "jperez"
@@ -212,5 +213,5 @@ def test_cada_descarga_queda_registrada(client, db_session, minuto):  # noqa: F8
 
 
 def test_un_pedido_rechazado_no_queda_registrado(client, db_session):
-    client.get(CSV_URL, headers=auth())  # 404
+    client.get(CSV_URL, headers=session_headers())  # 404
     assert db_session.scalars(select(AuditLog)).all() == []

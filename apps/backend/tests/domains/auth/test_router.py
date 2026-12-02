@@ -1,0 +1,403 @@
+# GET /auth/login, GET /auth/validate y GET /auth/me de punta a punta: la
+# sesion se abre de verdad en Postgres (fixture `db_session`) y CAS se
+# reemplaza con FakeTicketValidator. Lo que se prueba es el contrato con el
+# navegador: a donde redirige cada caso y con que cookies.
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from http.cookies import Morsel, SimpleCookie
+from urllib.parse import quote
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from app.config.settings import Settings, get_settings
+from app.core.exceptions import CasUnavailableError
+from app.db.session import get_db
+from app.domains.auth.cas import CasIdentity
+from app.domains.auth.dependencies import get_ticket_validator
+from app.domains.auth.models import UserSession
+from app.domains.auth.service import hash_secret
+from app.main import app
+
+LOGIN = "/api/v1/auth/login"
+VALIDATE = "/api/v1/auth/validate"
+ME = "/api/v1/auth/me"
+
+CAS_URL = "https://cas.example.unc.edu.ar"
+SERVICE_URL = "https://sse.example.unc.edu.ar"
+VALIDATE_URL = f"{SERVICE_URL}/api/v1/auth/validate"
+
+# El de la configuracion, no uno fijo: get_current_user lo toma de ahi al
+# importar (APIKeyCookie), y un SESSION_COOKIE_NAME distinto en el .env no
+# tiene por que romper los tests.
+SESSION_COOKIE = get_settings().session_cookie_name
+RETURN_TO_COOKIE = "sse_return_to"
+
+JPEREZ = CasIdentity(user_id="5f1a2b3c", cas_user="jperez", names="Juan", last_names="Perez")
+
+
+@pytest.fixture
+def tickets() -> dict[str, CasIdentity | Exception]:
+    """Lo que CAS responde a cada ticket; cada test agrega los suyos."""
+    return {}
+
+
+class FakeCas:
+    """Como FakeTicketValidator, pero sobre el dict del test y no una copia.
+
+    Asi un test puede agregar tickets despues de armar el cliente. Cada
+    ticket sirve una vez, como en CAS.
+    """
+
+    def __init__(self, tickets: dict[str, CasIdentity | Exception]) -> None:
+        self._tickets = tickets
+
+    async def validate(self, ticket: str) -> CasIdentity | None:
+        outcome = self._tickets.pop(ticket, None)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+@pytest.fixture
+def secure() -> bool:
+    return True
+
+
+@pytest.fixture
+def client(
+    db_session: Session, tickets: dict, secure: bool
+) -> Iterator[TestClient]:
+    settings: Settings = get_settings().model_copy(
+        update={
+            "cas_url": CAS_URL,
+            "cas_service_url": SERVICE_URL,
+            "session_cookie_secure": secure,
+        }
+    )
+    validator = FakeCas(tickets)
+    app.dependency_overrides[get_db] = lambda: db_session
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_ticket_validator] = lambda: validator
+    # Sin seguir redirecciones: el contrato es justamente la redireccion.
+    yield TestClient(app, follow_redirects=False)
+    for dependency in (get_db, get_settings, get_ticket_validator):
+        app.dependency_overrides.pop(dependency, None)
+
+
+def set_cookies(response: httpx.Response) -> dict[str, Morsel]:
+    """Las cookies del Set-Cookie, con sus atributos."""
+    cookies: dict[str, Morsel] = {}
+    for header in response.headers.get_list("set-cookie"):
+        parsed = SimpleCookie()
+        parsed.load(header)
+        cookies.update(parsed)
+    return cookies
+
+
+def cookie_header(**cookies: str) -> dict[str, str]:
+    # Como header y no con el cookie jar: una cookie Secure no viajaria a
+    # http://testserver, y asi cada request lleva exactamente lo que se pide.
+    return {"Cookie": "; ".join(f"{name}={value}" for name, value in cookies.items())}
+
+
+def sessions(db_session: Session) -> list[UserSession]:
+    db_session.expire_all()
+    return list(db_session.scalars(select(UserSession)))
+
+
+def login_with(client: TestClient, tickets: dict, ticket: str = "ST-1", **cookies: str) -> str:
+    """Pasa por /validate con un ticket valido y devuelve la cookie de sesion."""
+    tickets[ticket] = JPEREZ
+    response = client.get(VALIDATE, params={"ticket": ticket}, headers=cookie_header(**cookies))
+    assert response.status_code == 302
+    return set_cookies(response)[SESSION_COOKIE].value
+
+
+# --- GET /login ----------------------------------------------------------------
+
+
+def test_login_redirige_a_cas_con_la_service_url_exacta(client: TestClient):
+    response = client.get(LOGIN, params={"to": "/realtime"})
+
+    assert response.status_code == 302
+    # CAS compara la service textualmente con la de la validacion.
+    assert response.headers["location"] == (
+        f"{CAS_URL}/login?service={quote(VALIDATE_URL, safe='')}"
+    )
+
+
+def test_login_guarda_la_ruta_de_vuelta_en_una_cookie(client: TestClient):
+    response = client.get(LOGIN, params={"to": "/historicos?op=OP-1"})
+
+    cookie = set_cookies(response)[RETURN_TO_COOKIE]
+    assert cookie.value == quote("/historicos?op=OP-1", safe="")
+    assert cookie["path"] == "/api/v1/auth"
+    assert cookie["max-age"] == "600"
+    assert cookie["httponly"] is True
+    assert cookie["samesite"].lower() == "lax"
+    assert cookie["secure"] is True
+
+
+@pytest.mark.parametrize("secure", [False])
+def test_sin_https_las_cookies_no_son_secure(client: TestClient):
+    response = client.get(LOGIN, params={"to": "/realtime"})
+
+    assert not set_cookies(response)[RETURN_TO_COOKIE]["secure"]
+
+
+@pytest.mark.parametrize(
+    "to",
+    [
+        "//sitio.com",
+        "https://sitio.com",
+        "/\\sitio.com",
+        "realtime",
+        "",
+        "/api/v1/auth/me",
+        "/api",
+        "/x/../api/v1/auth/me",
+        "/x/%2e%2e/api/v1/auth/me",
+        "/realtime\r\nSet-Cookie: x=1",
+    ],
+)
+def test_una_ruta_de_vuelta_ajena_se_reemplaza_por_la_raiz(client: TestClient, to: str):
+    response = client.get(LOGIN, params={"to": to})
+
+    assert set_cookies(response)[RETURN_TO_COOKIE].value == quote("/", safe="")
+
+
+def test_sin_to_se_vuelve_a_la_raiz(client: TestClient):
+    response = client.get(LOGIN)
+
+    assert set_cookies(response)[RETURN_TO_COOKIE].value == quote("/", safe="")
+
+
+def test_con_sesion_valida_login_va_directo_a_la_ruta(client: TestClient, tickets: dict):
+    raw = login_with(client, tickets)
+
+    response = client.get(
+        LOGIN, params={"to": "/realtime"}, headers=cookie_header(**{SESSION_COOKIE: raw})
+    )
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "/realtime"
+    assert RETURN_TO_COOKIE not in set_cookies(response)
+
+
+def test_con_una_sesion_invalida_login_pasa_por_cas(client: TestClient):
+    response = client.get(
+        LOGIN, params={"to": "/realtime"}, headers=cookie_header(**{SESSION_COOKIE: "vieja"})
+    )
+
+    assert response.headers["location"].startswith(f"{CAS_URL}/login?")
+
+
+# --- GET /validate -------------------------------------------------------------
+
+
+def test_validate_abre_la_sesion_y_vuelve_a_la_ruta_pedida(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    tickets["ST-1"] = JPEREZ
+
+    response = client.get(
+        VALIDATE,
+        params={"ticket": "ST-1"},
+        headers=cookie_header(**{RETURN_TO_COOKIE: quote("/realtime?x=1", safe="")}),
+    )
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "/realtime?x=1"
+    cookies = set_cookies(response)
+    session = cookies[SESSION_COOKIE]
+    assert session["path"] == "/"
+    assert session["httponly"] is True
+    assert session["samesite"].lower() == "lax"
+    assert session["secure"] is True
+    # Cookie de sesion del navegador: el vencimiento lo decide el servidor.
+    assert session["max-age"] == ""
+    assert session["expires"] == ""
+    [row] = sessions(db_session)
+    assert row.id == hash_secret(session.value)
+    assert row.user_id == "5f1a2b3c"
+    assert row.ip_address == "testclient"
+
+
+def test_validate_borra_la_cookie_de_la_ruta_de_vuelta(client: TestClient, tickets: dict):
+    tickets["ST-1"] = JPEREZ
+
+    response = client.get(
+        VALIDATE,
+        params={"ticket": "ST-1"},
+        headers=cookie_header(**{RETURN_TO_COOKIE: quote("/realtime", safe="")}),
+    )
+
+    cookie = set_cookies(response)[RETURN_TO_COOKIE]
+    assert cookie.value == ""
+    assert cookie["max-age"] == "0"
+    # Se borra con el mismo path con el que se creo; si no, el navegador la
+    # considera otra cookie y la original sigue ahi.
+    assert cookie["path"] == "/api/v1/auth"
+
+
+@pytest.mark.parametrize("secure", [False])
+def test_validate_sin_https_la_cookie_de_sesion_no_es_secure(client: TestClient, tickets: dict):
+    tickets["ST-1"] = JPEREZ
+
+    response = client.get(VALIDATE, params={"ticket": "ST-1"})
+
+    assert not set_cookies(response)[SESSION_COOKIE]["secure"]
+
+
+def test_la_ruta_de_vuelta_sobrevive_el_viaje_por_cas(client: TestClient, tickets: dict):
+    """De /login a /validate pasando por la cookie, con caracteres que no
+    van sueltos en una cookie (`;`, `,`, espacio, `%`) y no ASCII."""
+    to = "/historicos?q=a;b,c d&p=100%25&op=Operación"
+    login = client.get(LOGIN, params={"to": to})
+    stored = set_cookies(login)[RETURN_TO_COOKIE].value
+    tickets["ST-1"] = JPEREZ
+
+    response = client.get(
+        VALIDATE, params={"ticket": "ST-1"}, headers=cookie_header(**{RETURN_TO_COOKIE: stored})
+    )
+
+    assert httpx.URL(response.headers["location"]) == httpx.URL(to)
+
+
+def test_validate_sin_ruta_de_vuelta_va_a_la_raiz(client: TestClient, tickets: dict):
+    tickets["ST-1"] = JPEREZ
+
+    response = client.get(VALIDATE, params={"ticket": "ST-1"})
+
+    assert response.headers["location"] == "/"
+
+
+def test_validate_vuelve_a_sanear_la_ruta_de_la_cookie(client: TestClient, tickets: dict):
+    tickets["ST-1"] = JPEREZ
+
+    response = client.get(
+        VALIDATE,
+        params={"ticket": "ST-1"},
+        headers=cookie_header(**{RETURN_TO_COOKIE: quote("//sitio.com", safe="")}),
+    )
+
+    assert response.headers["location"] == "/"
+
+
+def test_validate_reemplaza_la_sesion_anterior_del_navegador(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    previous = login_with(client, tickets, "ST-1")
+
+    current = login_with(client, tickets, "ST-2", **{SESSION_COOKIE: previous})
+
+    assert [row.id for row in sessions(db_session)] == [hash_secret(current)]
+
+
+def test_ticket_rechazado_vuelve_al_login_con_error(
+    client: TestClient, db_session: Session
+):
+    response = client.get(VALIDATE, params={"ticket": "ST-desconocido"})
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "/login?error=cas_rejected"
+    assert SESSION_COOKIE not in set_cookies(response)
+    assert sessions(db_session) == []
+
+
+def test_ticket_reutilizado_vuelve_al_login_con_error(client: TestClient, tickets: dict):
+    login_with(client, tickets, "ST-1")
+
+    response = client.get(VALIDATE, params={"ticket": "ST-1"})
+
+    assert response.headers["location"] == "/login?error=cas_rejected"
+
+
+def test_cas_caido_vuelve_al_login_con_error(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    tickets["ST-1"] = CasUnavailableError("timeout")
+
+    response = client.get(VALIDATE, params={"ticket": "ST-1"})
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "/login?error=cas_unavailable"
+    assert SESSION_COOKIE not in set_cookies(response)
+    assert sessions(db_session) == []
+
+
+@pytest.mark.parametrize("params", [{}, {"ticket": ""}])
+def test_sin_ticket_vuelve_al_login(client: TestClient, params: dict):
+    response = client.get(VALIDATE, params=params)
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "/login"
+
+
+# --- GET /me -------------------------------------------------------------------
+
+
+def test_me_con_la_sesion_recien_abierta(client: TestClient, tickets: dict):
+    raw = login_with(client, tickets)
+
+    response = client.get(ME, headers=cookie_header(**{SESSION_COOKIE: raw}))
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": "5f1a2b3c",
+        "names": "Juan",
+        "last_names": "Perez",
+        "full_name": "Juan Perez",
+    }
+
+
+def test_me_sin_sesion_devuelve_418(client: TestClient):
+    response = client.get(ME)
+
+    assert response.status_code == 418
+    assert response.json() == {"detail": "Sesión inexistente o vencida"}
+
+
+def test_me_con_la_sesion_vencida_devuelve_418(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    raw = login_with(client, tickets)
+    db_session.execute(
+        update(UserSession).values(expires_at=datetime.now(UTC) - timedelta(seconds=1))
+    )
+
+    response = client.get(ME, headers=cookie_header(**{SESSION_COOKIE: raw}))
+
+    assert response.status_code == 418
+    assert sessions(db_session) == []
+
+
+def test_me_con_la_sesion_inactiva_devuelve_418(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    raw = login_with(client, tickets)
+    idle = timedelta(minutes=get_settings().session_idle_minutes)
+    db_session.execute(
+        update(UserSession).values(last_seen_at=datetime.now(UTC) - idle - timedelta(minutes=1))
+    )
+
+    response = client.get(ME, headers=cookie_header(**{SESSION_COOKIE: raw}))
+
+    assert response.status_code == 418
+
+
+# --- Contrato ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path", [LOGIN, VALIDATE])
+def test_el_openapi_documenta_la_redireccion_que_responden(client: TestClient, path: str):
+    responses = client.get("/openapi.json").json()["paths"][path]["get"]["responses"]
+
+    assert "302" in responses
+    assert "307" not in responses
