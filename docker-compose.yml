@@ -43,6 +43,26 @@ services:
       retries: 5
       start_period: 10s
 
+  # CAS simulado: reemplaza al Autenticador de la UNC para iniciar sesion en
+  # local sin dominio ni alta en PSI (ver infra/cas-mock y
+  # docs/decisions/0003-autenticacion-con-cas.md). Entrega tickets sin
+  # contrasena: NUNCA debe formar parte de un despliegue.
+  cas-mock:
+    build:
+      context: ./infra/cas-mock
+    environment:
+      TICKET_TTL_SECONDS: ${CAS_MOCK_TICKET_TTL_SECONDS:-10}
+      SLO_ENABLED: ${CAS_MOCK_SLO_ENABLED:-true}
+      # El service del SSE es una URL del navegador (http://localhost:5173/...)
+      # y, dentro de este contenedor, localhost es el propio mock: el POST de
+      # Single Logout se manda al backend por el nombre del servicio.
+      SLO_TARGET_BASE: http://backend:8000
+    ports:
+      # El puerto interno queda fijo en 8081: el backend lo alcanza como
+      # http://cas-mock:8081 (CAS_INTERNAL_URL). Si se cambia CAS_MOCK_PORT,
+      # hay que cambiar tambien CAS_URL en apps/backend/.env.
+      - "${CAS_MOCK_PORT:-8081}:8081"
+
   backend:
     build:
       context: ./apps/backend
@@ -53,6 +73,8 @@ services:
         condition: service_healthy
       mqtt:
         condition: service_healthy
+      cas-mock:
+        condition: service_started
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:

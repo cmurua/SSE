@@ -10,6 +10,7 @@ El SSE **no** controla ni interviene sobre la operacion del reactor.
 - `apps/backend` — API FastAPI (Python), modular por dominios.
 - `apps/frontend` — SPA React + TypeScript.
 - `infra/docker` — Dockerfiles e infraestructura de contenedores.
+- `infra/cas-mock` — CAS simulado para iniciar sesion en local (solo desarrollo).
 - `docs/` — arquitectura, decisiones (ADR), manual de usuario, contrato API/WS.
 - `scripts/` — scripts de desarrollo y de base de datos.
 
@@ -34,6 +35,7 @@ en cada contenedor. Ninguno se versiona (ver `.gitignore`).
 - Backend: http://localhost:8000 (docs interactivas en `/docs`)
 - Frontend: http://localhost:5173
 - Postgres: `localhost:5432` (usuario/base segun el `.env` de la raiz)
+- CAS simulado: http://localhost:8081 (ver "CAS simulado" mas abajo)
 
 ### Verificacion
 
@@ -53,6 +55,77 @@ Para confirmar la conexion a Postgres desde el backend:
 docker compose exec backend python -c "from sqlalchemy import text; from app.db.session import engine; print(engine.connect().execute(text('select 1')).scalar())"
 ```
 
+### CAS simulado (solo desarrollo)
+
+El inicio de sesion es con el Autenticador de la UNC (CAS), que solo acepta
+servicios registrados (ver `docs/decisions/0003-autenticacion-con-cas.md`).
+Para trabajar en local sin dominio ni alta en PSI, `docker compose up` levanta
+`cas-mock` (`infra/cas-mock`), que imita al Autenticador en lo que usa el SSE.
+`apps/backend/.env.example` ya apunta a el. **Entrega tickets sin contrasena:
+nunca debe formar parte de un despliegue.** Si PSI registra
+`http://localhost:5173` en `https://sso.dev.unc.edu.ar`, el mock queda para los
+tests y para trabajar sin conexion (ver los comentarios de
+`apps/backend/.env.example`).
+
+| Endpoint | Que hace |
+|---|---|
+| `GET /login?service=...` | Formulario para elegir un usuario de prueba o escribir `_id`, `names` y `lastNames`. Redirige a `service?ticket=ST-...`. Si ya hay sesion simulada (cookie `cas_mock_tgc`), redirige sin mostrar el formulario, como CAS. |
+| `GET /p3/proxyValidate`, `GET /p3/serviceValidate` | Validan `ticket` para `service` y responden el XML de CAS 3.0. Cada ticket sirve una vez y vence a los 10 s; un `service` distinto del usado en `/login` da `INVALID_SERVICE`. |
+| `GET /logout?service=...` | Cierra la sesion simulada, avisa el Single Logout (si esta habilitado) y redirige a `service`. |
+
+Usuarios de prueba:
+
+| user | `_id` | `names` / `lastNames` |
+|---|---|---|
+| `mgonzalez` | `64f1a2b3c4d5e6f7a8b9c001` | Maria Jose / Gonzalez (con tildes) |
+| `jnunez` | `64f1a2b3c4d5e6f7a8b9c002` | Juan Ignacio / Nunez Pena (con tildes y enie) |
+| `lperez` | `64f1a2b3c4d5e6f7a8b9c003` | sin `names` ni `lastNames`: el SSE muestra el `user` |
+
+Configuracion, en el `.env` de la raiz:
+
+- `CAS_MOCK_PORT` (8081): puerto publicado. Dentro de la red de Compose el
+  mock sigue en 8081; si se cambia, hay que cambiar tambien `CAS_URL` en
+  `apps/backend/.env`.
+- `CAS_MOCK_TICKET_TTL_SECONDS` (10): vida de un ticket sin validar. Para
+  validar a mano un ticket copiado de la barra del navegador, conviene
+  alargarlo (por ejemplo a 300) y recrear el contenedor con
+  `docker compose up -d cas-mock` (`docker compose restart` no relee el `.env`).
+- `CAS_MOCK_SLO_ENABLED` (true): con `true`, `/logout` hace un `POST` con el
+  `logoutRequest` SAML (`<samlp:SessionIndex>ST-...`) por cada ticket emitido
+  en la sesion, como el Single Logout real. Como el `service` es una URL del
+  navegador, el POST se manda a `http://backend:8000` con el mismo path
+  (`SLO_TARGET_BASE` en `docker-compose.yml`).
+
+Prueba con `curl`, sin navegador (el ticket se valida enseguida, antes de los
+10 s):
+
+```
+SERVICE=http://localhost:5173/api/v1/auth/validate
+
+# Elige el usuario de prueba y se queda con el ticket de la redireccion.
+TICKET=$(curl -s -o /dev/null -w '%{redirect_url}' -c /tmp/cas-mock.txt \
+  http://localhost:8081/login --data-urlencode "service=$SERVICE" -d preset=mgonzalez \
+  | sed 's/.*ticket=//')
+
+# Devuelve la identidad (cas:authenticationSuccess)...
+curl -s -G http://localhost:8081/p3/proxyValidate \
+  --data-urlencode "service=$SERVICE" --data-urlencode "ticket=$TICKET"
+# ...y la segunda vez, INVALID_TICKET.
+curl -s -G http://localhost:8081/p3/proxyValidate \
+  --data-urlencode "service=$SERVICE" --data-urlencode "ticket=$TICKET"
+
+# Cierra la sesion simulada y dispara el Single Logout.
+curl -s -o /dev/null -b /tmp/cas-mock.txt "http://localhost:8081/logout"
+docker compose logs cas-mock | grep "Single Logout"
+```
+
+Hasta la tarea 1.9 el backend no atiende el `POST` de Single Logout: el log del
+mock lo muestra llegando con un 404 o un 405. En el navegador, el flujo completo
+(`/api/v1/auth/login` del backend -> mock -> vuelta con la sesion) necesita
+ademas las tareas 1.8 y 1.11 (proxy de Vite para `/api`).
+
+Tests del mock: `docker compose run --rm --no-deps cas-mock pytest`.
+
 ### Pasos manuales / troubleshooting
 
 - **`docker: unknown command: docker compose`**: hay Compose v2 standalone pero
@@ -63,12 +136,15 @@ docker compose exec backend python -c "from sqlalchemy import text; from app.db.
   `apps/frontend/package.json` hay que reconstruir. En el frontend, ademas,
   `node_modules` es un volumen anonimo y hay que renovarlo:
   `docker compose up -d --build -V frontend`.
-- **Puertos ocupados**: cambiar `POSTGRES_PORT`, `BACKEND_PORT` o
-  `FRONTEND_PORT` en el `.env` de la raiz (solo afectan al puerto publicado en
-  el host; dentro de la red de Compose los servicios siguen en 5432/8000/5173).
+- **Puertos ocupados**: cambiar `POSTGRES_PORT`, `BACKEND_PORT`,
+  `FRONTEND_PORT` o `CAS_MOCK_PORT` en el `.env` de la raiz (solo afectan al
+  puerto publicado en el host; dentro de la red de Compose los servicios siguen
+  en 5432/8000/5173/8081). Si se cambia `CAS_MOCK_PORT`, cambiar tambien
+  `CAS_URL` en `apps/backend/.env`.
 - **Backend fuera de Docker** (venv local, ver `apps/backend/README.md`): en
   `apps/backend/.env` el host de `DATABASE_URL` debe pasar de `db` (nombre del
-  servicio en la red de Compose) a `localhost`.
+  servicio en la red de Compose) a `localhost`, y `CAS_INTERNAL_URL` de
+  `http://cas-mock:8081` a vacia (se usa `CAS_URL`).
 - **Empezar de cero** (borra los datos de Postgres): `docker compose down -v`.
 
 En Windows, `scripts/dev/up.ps1`, `down.ps1` y `logs.ps1` envuelven estos
