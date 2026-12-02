@@ -10,6 +10,12 @@ cp .env.example .env
 uvicorn app.main:app --reload
 ```
 
+Si ya tenias un `.env`, despues de cada pull comparalo con `.env.example`
+(`diff .env.example .env`) y agrega las variables que falten: el `.env` no
+esta en git y no se actualiza solo. Desde la tarea 1.4, `CAS_SERVICE_URL` es
+obligatoria y sin ella el backend no arranca; en desarrollo va
+`CAS_SERVICE_URL=http://localhost:5173`.
+
 ## Migraciones
 
 ```
