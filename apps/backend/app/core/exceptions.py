@@ -62,6 +62,17 @@ class CasUnavailableError(DomainError):
     """
 
 
+# --- Sesion -----------------------------------------------------------------
+
+
+class SessionRequiredError(DomainError):
+    """No hay una sesion valida: no existe, vencio o fue revocada.
+
+    Tambien la lanza el login cuando CAS rechaza el ticket: en los dos casos
+    el resultado es el mismo, el usuario tiene que (volver a) pasar por CAS.
+    """
+
+
 # --- WebSocket --------------------------------------------------------------
 
 

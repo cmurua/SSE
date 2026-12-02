@@ -8,46 +8,34 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.security import create_access_token, create_refresh_token
 from app.domains.reactor_data.variable_catalog import (
     REACTOR_GROUPS,
     REACTOR_VARIABLES,
     REACTOR_VARIABLES_BY_ID,
 )
 from app.main import app
+from tests.sessions import session_headers
 
 URL = "/api/v1/reactor-data/variables"
 
 
 @pytest.fixture
-def client() -> TestClient:
+def client(fake_sessions: None) -> TestClient:
     # Sin `with`: no se dispara el lifespan, asi que no hace falta el broker
     # ni la base. El catalogo es estatico y no depende de ninguno de los dos.
+    # `fake_sessions` acepta las cookies de tests/sessions.py.
     return TestClient(app)
 
 
-def auth(username: str = "jperez") -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_access_token(username)}"}
-
-
-def test_sin_token_devuelve_401(client: TestClient):
+def test_sin_sesion_devuelve_418(client: TestClient):
     response = client.get(URL)
 
-    assert response.status_code == 401
-    assert response.headers["WWW-Authenticate"] == "Bearer"
-
-
-def test_un_refresh_token_no_abre_el_endpoint(client: TestClient):
-    response = client.get(
-        URL, headers={"Authorization": f"Bearer {create_refresh_token('jperez')}"}
-    )
-
-    assert response.status_code == 401
+    assert response.status_code == 418
 
 
 def test_devuelve_el_catalogo_completo(client: TestClient):
     """Criterio de aceptacion: las 34 señales con todos sus metadatos."""
-    response = client.get(URL, headers=auth())
+    response = client.get(URL, headers=session_headers())
 
     assert response.status_code == 200
     variables = response.json()
@@ -56,7 +44,7 @@ def test_devuelve_el_catalogo_completo(client: TestClient):
 
 
 def test_cada_variable_trae_todos_los_metadatos(client: TestClient):
-    variables = client.get(URL, headers=auth()).json()
+    variables = client.get(URL, headers=session_headers()).json()
 
     esperados = {"id", "name", "unit", "group", "group_name", "min", "max", "nominal", "kind"}
     for variable in variables:
@@ -67,7 +55,7 @@ def test_cada_variable_trae_todos_los_metadatos(client: TestClient):
 
 def test_los_valores_coinciden_con_el_catalogo(client: TestClient):
     """El endpoint proyecta el catalogo, no lo reinterpreta."""
-    variables = {v["id"]: v for v in client.get(URL, headers=auth()).json()}
+    variables = {v["id"]: v for v in client.get(URL, headers=session_headers()).json()}
 
     for origen in REACTOR_VARIABLES:
         expuesta = variables[origen["id"]]
@@ -82,7 +70,7 @@ def test_los_valores_coinciden_con_el_catalogo(client: TestClient):
 
 def test_el_nombre_del_grupo_viene_resuelto(client: TestClient):
     """Para que el frontend no tenga que duplicar la tabla de nombres."""
-    variables = client.get(URL, headers=auth()).json()
+    variables = client.get(URL, headers=session_headers()).json()
 
     for variable in variables:
         assert variable["group_name"] == REACTOR_GROUPS[variable["group"]]
@@ -94,13 +82,13 @@ def test_el_nombre_del_grupo_viene_resuelto(client: TestClient):
 
 def test_el_rango_contiene_al_nominal(client: TestClient):
     """Un eje cuyo valor tipico cae afuera de la escala esta mal declarado."""
-    for variable in client.get(URL, headers=auth()).json():
+    for variable in client.get(URL, headers=session_headers()).json():
         assert variable["min"] <= variable["nominal"] <= variable["max"], variable["id"]
 
 
 def test_la_respuesta_se_puede_cachear(client: TestClient):
     """El catalogo cambia con un deploy, no en caliente."""
-    response = client.get(URL, headers=auth())
+    response = client.get(URL, headers=session_headers())
 
     cache_control = response.headers["Cache-Control"]
     assert "max-age" in cache_control

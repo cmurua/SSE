@@ -11,15 +11,16 @@
 #         dependencies=[Depends(get_current_user)],
 #     )
 #
-# Hoy no se protege ningun router entero: cada tarea decide si su endpoint
-# requiere sesion y lo anota con `user: CurrentUser` (ver
-# domains/auth/dependencies.py). Ya protegidos asi: GET /auth/me y
-# GET /reactor-state.
+# Hoy no se protege ningun router entero: cada endpoint que requiere sesion
+# lo anota con `user: CurrentUser` (ver domains/auth/dependencies.py). Son
+# todos los REST salvo GET /auth/login y GET /auth/validate, que son los que
+# abren la sesion.
 #
 # Ojo con los routers que mezclan REST y WebSocket (reactor-state, realtime):
-# la dependency a nivel router se aplicaria tambien al WS, donde HTTPBearer
-# no funciona. Esos se protegen endpoint por endpoint: `user: CurrentUser` en
-# los REST y `user: CurrentUserWS` (app/websocket/dependencies.py) en los WS.
+# la dependency a nivel router se aplicaria tambien al WS, que rechaza con
+# codigos de cierre y no con un status HTTP. Esos se protegen endpoint por
+# endpoint: `user: CurrentUser` en los REST y `user: CurrentUserWS`
+# (app/websocket/dependencies.py) en los WS.
 from fastapi import APIRouter
 
 from app.domains.auth.router import router as auth_router

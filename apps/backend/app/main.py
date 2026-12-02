@@ -1,14 +1,20 @@
-# Composition root: crea la app FastAPI, registra routers de dominio,
-# middleware de auditoria y CORS. Cada dominio expone su propio router;
-# este archivo solo ensambla, no contiene logica de negocio.
+# Composition root: crea la app FastAPI, registra routers de dominio y el
+# middleware CSRF. Cada dominio expone su propio router; este archivo solo
+# ensambla, no contiene logica de negocio.
+#
+# No hay CORS: el SPA y la API se sirven bajo el mismo origen (proxy de Vite
+# en desarrollo, nginx en produccion), y la cookie de sesion es de primera
+# parte. Ver docs/decisions/0003-autenticacion-con-cas.md.
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, WebSocketException
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Depends, FastAPI, WebSocketException, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.v1.router import api_router
 from app.composition import build_reactor_runtime
@@ -66,20 +72,64 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+API_PREFIX = "/api/v1"
+
+# --- CSRF
+# La cookie de sesion es SameSite=Lax, pero para el navegador cualquier otro
+# sistema bajo unc.edu.ar es el mismo "site" y su POST la llevaria igual. Por
+# eso todo request que modifica estado tiene que traer `X-Client-Ajax: 1`, el
+# header que manda el SPA en cada request (convencion de `connect-cas2`).
+# Una pagina de otro origen no puede agregarle un header propio a un request
+# sin pasar por CORS, y aca CORS no esta habilitado.
+CSRF_HEADER = "x-client-ajax"
+CSRF_HEADER_VALUE = "1"
+UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+# El Single Logout (tarea 1.9): lo manda el servidor de CAS, que no conoce
+# el header.
+CSRF_EXEMPT = frozenset({("POST", f"{API_PREFIX}/auth/validate")})
+
+
+class RequireAjaxHeader:
+    """Responde 403 a los requests que modifican estado sin `X-Client-Ajax: 1`.
+
+    Middleware ASGI y no `@app.middleware("http")`: ese envuelve todas las
+    respuestas (incluido el CSV en streaming) para un chequeo que solo mira
+    los headers del request. Los WebSocket pasan de largo.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and self._rejects(scope):
+            response = JSONResponse(
+                status_code=status.HTTP_403_FORBIDDEN,
+                content={"detail": "Falta el header X-Client-Ajax"},
+            )
+            await response(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+    @staticmethod
+    def _rejects(scope: Scope) -> bool:
+        method = scope["method"]
+        path = scope["path"]
+        return (
+            method in UNSAFE_METHODS
+            and (path == API_PREFIX or path.startswith(f"{API_PREFIX}/"))
+            and (method, path) not in CSRF_EXEMPT
+            and Headers(scope=scope).get(CSRF_HEADER) != CSRF_HEADER_VALUE
+        )
+
+
+app.add_middleware(RequireAjaxHeader)
 
 # Reemplaza el handler por defecto de Starlette para que un WebSocket
 # rechazado (p. ej. por token invalido) le entregue su codigo de cierre al
 # cliente en vez de un 403 opaco. Ver core/exceptions.py.
 app.add_exception_handler(WebSocketException, websocket_exception_handler)
 
-app.include_router(api_router, prefix="/api/v1")
+app.include_router(api_router, prefix=API_PREFIX)
 
 
 @app.get("/health")

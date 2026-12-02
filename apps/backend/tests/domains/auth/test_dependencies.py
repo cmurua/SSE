@@ -1,99 +1,63 @@
-# Proteccion de endpoints. Se prueba contra GET /auth/me y no contra la
-# funcion suelta, porque parte del contrato es de HTTP: el status 401 y el
-# header WWW-Authenticate. Llamando a get_current_user() directamente esos
-# dos no se verifican.
-from datetime import UTC, datetime, timedelta
-
-import jwt
+# Proteccion de endpoints REST con la sesion de servidor. Se prueba contra
+# GET /auth/me y no contra la funcion suelta, porque parte del contrato es de
+# HTTP: el 418, su detalle y que el id de la sesion no salga en la respuesta.
+#
+# La sesion la resuelve StubAuthService (tests/sessions.py), sin base: lo que
+# se prueba aca es la dependency. El servicio real, con sus vencimientos, se
+# prueba en test_service.py y de punta a punta en test_router.py.
 import pytest
 from fastapi.testclient import TestClient
 
 from app.config.settings import get_settings
-from app.core.security import (
-    ACCESS_TOKEN_TYPE,
-    create_access_token,
-    create_refresh_token,
-)
 from app.main import app
-
-settings = get_settings()
+from tests.sessions import session_headers
 
 ME = "/api/v1/auth/me"
 
 
 @pytest.fixture
-def client() -> TestClient:
+def client(fake_sessions: None) -> TestClient:
     # Sin `with`: no se dispara el lifespan, asi que el test no necesita el
     # broker MQTT ni la base. Lo que se prueba es la dependency, no el arranque.
     return TestClient(app)
 
 
-def auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
-def test_con_token_valido_devuelve_el_usuario(client: TestClient):
-    response = client.get(ME, headers=auth(create_access_token("jperez")))
+def test_con_sesion_devuelve_el_usuario_sin_el_id_de_sesion(client: TestClient):
+    response = client.get(ME, headers=session_headers("5f1a2b3c"))
 
     assert response.status_code == 200
-    assert response.json() == {"username": "jperez"}
+    assert response.json() == {
+        "id": "5f1a2b3c",
+        "names": None,
+        "last_names": None,
+        "full_name": "5f1a2b3c",
+    }
 
 
-def test_sin_token_devuelve_401(client: TestClient):
+def test_sin_cookie_devuelve_418(client: TestClient):
     response = client.get(ME)
 
-    assert response.status_code == 401
-    # Sin el challenge la respuesta no es un desafio valido (RFC 6750). Cuando
-    # no llego ningun token el challenge va pelado, sin `error`.
-    assert response.headers["WWW-Authenticate"] == "Bearer"
+    # 418 y no 401: convencion de connect-cas2, que el SPA trata como "Se
+    # cerro la sesion".
+    assert response.status_code == 418
+    assert response.json() == {"detail": "Sesión inexistente o vencida"}
 
 
-def test_con_token_expirado_devuelve_401(client: TestClient):
-    vencido = jwt.encode(
-        {
-            "sub": "jperez",
-            "type": ACCESS_TOKEN_TYPE,
-            "exp": datetime.now(UTC) - timedelta(seconds=1),
-        },
-        settings.jwt_secret,
-        algorithm=settings.jwt_algorithm,
-    )
+def test_con_una_cookie_que_no_es_una_sesion_devuelve_418(client: TestClient):
+    cookie_name = get_settings().session_cookie_name
 
-    response = client.get(ME, headers=auth(vencido))
+    response = client.get(ME, headers={"Cookie": f"{cookie_name}=inventada"})
 
-    assert response.status_code == 401
-    assert 'error="invalid_token"' in response.headers["WWW-Authenticate"]
+    assert response.status_code == 418
+    assert response.json() == {"detail": "Sesión inexistente o vencida"}
 
 
-def test_con_firma_invalida_devuelve_401(client: TestClient):
-    ajeno = jwt.encode(
-        {
-            "sub": "jperez",
-            "type": ACCESS_TOKEN_TYPE,
-            "exp": datetime.now(UTC) + timedelta(minutes=5),
-        },
-        "un-secreto-distinto-igual-de-largo-que-el-nuestro",
-        algorithm=settings.jwt_algorithm,
-    )
+def test_con_la_cookie_vacia_devuelve_418(client: TestClient):
+    cookie_name = get_settings().session_cookie_name
 
-    response = client.get(ME, headers=auth(ajeno))
+    response = client.get(ME, headers={"Cookie": f"{cookie_name}="})
 
-    assert response.status_code == 401
-
-
-def test_un_refresh_token_no_abre_un_endpoint_protegido(client: TestClient):
-    """El cruce de tipos de la 1.3, verificado de punta a punta por HTTP."""
-    response = client.get(ME, headers=auth(create_refresh_token("jperez")))
-
-    assert response.status_code == 401
-
-
-def test_el_esquema_tiene_que_ser_bearer(client: TestClient):
-    token = create_access_token("jperez")
-
-    response = client.get(ME, headers={"Authorization": f"Basic {token}"})
-
-    assert response.status_code == 401
+    assert response.status_code == 418
 
 
 def test_me_aparece_protegido_en_el_openapi(client: TestClient):
@@ -101,4 +65,11 @@ def test_me_aparece_protegido_en_el_openapi(client: TestClient):
     equipo se entera de que el endpoint exige sesion."""
     schema = client.get("/openapi.json").json()
 
-    assert "security" in schema["paths"]["/api/v1/auth/me"]["get"]
+    assert "security" in schema["paths"][ME]["get"]
+
+
+def test_el_id_de_sesion_no_aparece_en_el_openapi(client: TestClient):
+    schema = client.get("/openapi.json").json()
+
+    properties = schema["components"]["schemas"]["AuthenticatedUser"]["properties"]
+    assert set(properties) == {"id", "names", "last_names", "full_name"}

@@ -118,7 +118,7 @@ def export_operation_samples_csv(
     # Antes de mandar el archivo: lo que importa es que se pidio y se
     # entrego, y despues de empezar el envio ya no se puede responder un error.
     exports.log_csv_export(
-        user.username,
+        user.id,
         ip,
         operation_id=operation_id,
         variables=csv.variable_ids,

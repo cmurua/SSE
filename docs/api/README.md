@@ -10,9 +10,12 @@ expresa bien.
 
 ## Autenticacion
 
-Contrato acordado en `docs/decisions/0003-autenticacion-con-cas.md`. Se
-implementa en las tareas 1.8 y 1.9; hasta entonces el backend todavia
-expone los endpoints del esquema JWT anterior.
+Contrato acordado en `docs/decisions/0003-autenticacion-con-cas.md`. La
+tarea 1.8 implemento el login y la sesion en REST (`GET /auth/login`,
+`GET /auth/validate`, `GET /auth/me`, el 418 y el header `X-Client-Ajax`).
+`GET /auth/logout`, el Single Logout (`POST /auth/validate`) y el WebSocket
+con sesion llegan en la 1.9; hasta entonces el WebSocket sigue con el access
+token JWT.
 
 La sesion es de servidor y se identifica con la cookie `sse_session`
 (`HttpOnly`, `SameSite=Lax`). El SPA y la API comparten origen, asi que el

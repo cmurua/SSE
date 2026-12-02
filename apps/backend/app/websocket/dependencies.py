@@ -1,5 +1,7 @@
-# Autenticacion de conexiones WebSocket: exige la misma sesion que REST (el
-# access token JWT) y la valida ANTES de aceptar la conexion. El contrato
+# Autenticacion de conexiones WebSocket: exige un access token JWT propio y lo
+# valida ANTES de aceptar la conexion. Es transitorio: REST ya usa la sesion
+# de servidor de CAS (domains/auth/dependencies.py) y el WebSocket pasa a la
+# misma cookie en la tarea 1.9. El contrato
 # completo -- por donde viaja el token y con que codigo se cierra -- esta en
 # docs/architecture/websocket-protocol.md; el por que, en
 # docs/decisions/0005-autenticacion-websocket.md.
@@ -21,11 +23,22 @@ from typing import Annotated
 
 from fastapi import Depends, WebSocket, WebSocketDisconnect, WebSocketException
 from fastapi.security.utils import get_authorization_scheme_param
+from pydantic import BaseModel
 
 from app.core.exceptions import ExpiredTokenError, TokenError
 from app.core.security import decode_access_token
-from app.domains.auth.schemas import AuthenticatedUser
 from app.websocket.events import WSCloseCode
+
+
+class TokenUser(BaseModel):
+    """Identidad que afirma el access token (claim `sub`).
+
+    No es AuthenticatedUser porque el token no trae sesion ni los datos de
+    CAS. Se va con el JWT en la tarea 1.9, cuando el WebSocket resuelva la
+    misma sesion que REST.
+    """
+
+    username: str
 
 # Nombre fijado por RFC 6750 seccion 2.3 ("URI Query Parameter"). Es el unico
 # medio que tiene un navegador: la API WebSocket de JS no permite agregar
@@ -83,13 +96,11 @@ async def _close_when_expired(websocket: WebSocket, expires_at: float) -> None:
         await websocket.close(code=WSCloseCode.TOKEN_EXPIRED, reason="El token expiro")
 
 
-async def get_current_user_ws(websocket: WebSocket) -> AsyncIterator[AuthenticatedUser]:
+async def get_current_user_ws(websocket: WebSocket) -> AsyncIterator[TokenUser]:
     """Identidad detras del access token del handshake, o conexion cerrada.
 
-    Equivalente WebSocket de domains/auth/dependencies.py::get_current_user():
-    misma validacion (decode_access_token) y misma identidad devuelta. Lo que
-    cambia es como se informa el rechazo -- codigos de cierre en vez de 401 --
-    y que ademas se vigila el vencimiento mientras la conexion siga abierta.
+    El rechazo se informa con codigos de cierre, y ademas se vigila el
+    vencimiento mientras la conexion siga abierta.
 
     Es una dependency con `yield` para que el vigilante de vencimiento viva
     exactamente lo que vive el endpoint.
@@ -109,11 +120,11 @@ async def get_current_user_ws(websocket: WebSocket) -> AsyncIterator[Authenticat
         _close_when_expired(websocket, claims["exp"]), name="ws-token-expiry"
     )
     try:
-        yield AuthenticatedUser(username=claims["sub"])
+        yield TokenUser(username=claims["sub"])
     finally:
         watchdog.cancel()
 
 
 # Mismo criterio que CurrentUser en domains/auth/dependencies.py: proteger un
 # WebSocket es una anotacion.
-CurrentUserWS = Annotated[AuthenticatedUser, Depends(get_current_user_ws)]
+CurrentUserWS = Annotated[TokenUser, Depends(get_current_user_ws)]

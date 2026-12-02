@@ -15,17 +15,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event, insert
 from sqlalchemy.orm import Session
 
-from app.core.security import create_access_token
 from app.domains.historicals.models import Operation
 from app.domains.historicals.service import LOCAL_TIMEZONE
 from app.domains.reactor_data.models import ReactorSample
 from app.domains.reactor_data.variable_catalog import sample_column
+from tests.sessions import session_headers
 
 URL = "/api/v1/historicals/operations"
-
-
-def auth(username: str = "jperez") -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_access_token(username)}"}
 
 
 def local(year: int, month: int, day: int, hour: int = 12, minute: int = 0) -> datetime:
@@ -86,18 +82,17 @@ def ids(response) -> list[str]:
 # --- Sesion -----------------------------------------------------------------
 
 
-def test_sin_token_devuelve_401(client: TestClient):
+def test_sin_sesion_devuelve_418(client: TestClient):
     response = client.get(URL)
 
-    assert response.status_code == 401
-    assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert response.status_code == 418
 
 
 # --- Forma de la respuesta y orden ------------------------------------------
 
 
 def test_sin_operaciones_devuelve_pagina_vacia(client: TestClient):
-    response = client.get(URL, headers=auth())
+    response = client.get(URL, headers=session_headers())
 
     assert response.status_code == 200
     assert response.json() == {"items": [], "total": 0, "page": 1, "page_size": 20}
@@ -114,7 +109,7 @@ def test_cada_item_lleva_el_resumen_las_notas_y_las_muestras(client, db_session)
         notes="Calibracion rutinaria.",
     )
 
-    [item] = client.get(URL, headers=auth()).json()["items"]
+    [item] = client.get(URL, headers=session_headers()).json()["items"]
 
     assert item["id"] == "OP-2025-001"
     assert item["name"] == "Calibracion detectores BF3"
@@ -130,7 +125,7 @@ def test_sample_count_es_cero_si_la_operacion_no_tiene_muestras(client, db_sessi
     add_operation(db_session, "OP-2025-001", local(2025, 3, 10), samples=0)
     add_operation(db_session, "OP-2025-002", local(2025, 3, 11), samples=3)
 
-    items = client.get(URL, headers=auth()).json()["items"]
+    items = client.get(URL, headers=session_headers()).json()["items"]
 
     assert {item["id"]: item["sample_count"] for item in items} == {
         "OP-2025-001": 0,
@@ -143,7 +138,7 @@ def test_ordena_de_la_mas_reciente_a_la_mas_vieja(client, db_session):
     add_operation(db_session, "OP-2025-001", local(2025, 3, 10))
     add_operation(db_session, "OP-2025-003", local(2025, 3, 14))
 
-    assert ids(client.get(URL, headers=auth())) == ["OP-2025-003", "OP-2025-002", "OP-2025-001"]
+    assert ids(client.get(URL, headers=session_headers())) == ["OP-2025-003", "OP-2025-002", "OP-2025-001"]
 
 
 def test_cuenta_las_muestras_en_una_sola_consulta(client, db_session):
@@ -160,10 +155,10 @@ def test_cuenta_las_muestras_en_una_sola_consulta(client, db_session):
     connection = db_session.connection()
     event.listen(connection, "before_cursor_execute", record)
     try:
-        few = client.get(URL, params={"page_size": 2}, headers=auth())
+        few = client.get(URL, params={"page_size": 2}, headers=session_headers())
         few_selects = len(selects)
         selects.clear()
-        many = client.get(URL, params={"page_size": 10}, headers=auth())
+        many = client.get(URL, params={"page_size": 10}, headers=session_headers())
         many_selects = len(selects)
     finally:
         event.remove(connection, "before_cursor_execute", record)
@@ -185,25 +180,25 @@ def marzo(db_session: Session) -> None:
 
 
 def test_from_solo(client, marzo):
-    response = client.get(URL, params={"from": "2025-03-13"}, headers=auth())
+    response = client.get(URL, params={"from": "2025-03-13"}, headers=session_headers())
 
     assert ids(response) == ["OP-2025-014", "OP-2025-013"]
 
 
 def test_to_solo(client, marzo):
-    response = client.get(URL, params={"to": "2025-03-11"}, headers=auth())
+    response = client.get(URL, params={"to": "2025-03-11"}, headers=session_headers())
 
     assert ids(response) == ["OP-2025-011", "OP-2025-010"]
 
 
 def test_from_y_to_son_inclusivos(client, marzo):
-    response = client.get(URL, params={"from": "2025-03-11", "to": "2025-03-13"}, headers=auth())
+    response = client.get(URL, params={"from": "2025-03-11", "to": "2025-03-13"}, headers=session_headers())
 
     assert ids(response) == ["OP-2025-013", "OP-2025-012", "OP-2025-011"]
 
 
 def test_fechas_en_los_extremos_del_calendario(client, marzo):
-    response = client.get(URL, params={"from": "0001-01-01", "to": "9999-12-31"}, headers=auth())
+    response = client.get(URL, params={"from": "0001-01-01", "to": "9999-12-31"}, headers=session_headers())
 
     assert len(ids(response)) == 5
 
@@ -214,7 +209,7 @@ def test_un_solo_dia_abarca_de_medianoche_a_medianoche(client, db_session):
     add_operation(db_session, "OP-2025-003", local(2025, 3, 10, 23, 59))
     add_operation(db_session, "OP-2025-004", local(2025, 3, 11, 0, 0))
 
-    response = client.get(URL, params={"from": "2025-03-10", "to": "2025-03-10"}, headers=auth())
+    response = client.get(URL, params={"from": "2025-03-10", "to": "2025-03-10"}, headers=session_headers())
 
     assert ids(response) == ["OP-2025-003", "OP-2025-002"]
 
@@ -224,8 +219,8 @@ def test_las_fechas_se_interpretan_en_la_hora_de_cordoba(client, db_session):
     started = datetime(2025, 3, 10, 1, 30, tzinfo=UTC)
     add_operation(db_session, "OP-2025-001", started)
 
-    dia_9 = client.get(URL, params={"from": "2025-03-09", "to": "2025-03-09"}, headers=auth())
-    dia_10 = client.get(URL, params={"from": "2025-03-10", "to": "2025-03-10"}, headers=auth())
+    dia_9 = client.get(URL, params={"from": "2025-03-09", "to": "2025-03-09"}, headers=session_headers())
+    dia_10 = client.get(URL, params={"from": "2025-03-10", "to": "2025-03-10"}, headers=session_headers())
 
     assert ids(dia_9) == ["OP-2025-001"]
     assert ids(dia_10) == []
@@ -243,42 +238,42 @@ def catalogo(db_session: Session) -> None:
 
 
 def test_q_busca_en_el_id(client, catalogo):
-    response = client.get(URL, params={"q": "2024"}, headers=auth())
+    response = client.get(URL, params={"q": "2024"}, headers=session_headers())
 
     assert ids(response) == ["OP-2024-007"]
 
 
 def test_q_busca_en_el_id_sin_distinguir_mayusculas(client, catalogo):
-    response = client.get(URL, params={"q": "op-2025-003"}, headers=auth())
+    response = client.get(URL, params={"q": "op-2025-003"}, headers=session_headers())
 
     assert ids(response) == ["OP-2025-003"]
 
 
 def test_q_busca_en_el_nombre_sin_distinguir_mayusculas(client, catalogo):
-    response = client.get(URL, params={"q": "REACTORES"}, headers=auth())
+    response = client.get(URL, params={"q": "REACTORES"}, headers=session_headers())
 
     assert ids(response) == ["OP-2025-002", "OP-2025-001"]
 
 
 def test_q_busca_por_fragmento(client, catalogo):
-    response = client.get(URL, params={"q": "bf3"}, headers=auth())
+    response = client.get(URL, params={"q": "bf3"}, headers=session_headers())
 
     assert ids(response) == ["OP-2025-003"]
 
 
 def test_q_trata_los_comodines_como_texto(client, catalogo):
     """`%` y `_` se buscan literales, no como comodines de LIKE."""
-    assert ids(client.get(URL, params={"q": "%"}, headers=auth())) == []
-    assert ids(client.get(URL, params={"q": "OP_2025"}, headers=auth())) == []
+    assert ids(client.get(URL, params={"q": "%"}, headers=session_headers())) == []
+    assert ids(client.get(URL, params={"q": "OP_2025"}, headers=session_headers())) == []
 
 
 def test_q_vacio_o_en_blanco_no_filtra(client, catalogo):
-    assert len(ids(client.get(URL, params={"q": ""}, headers=auth()))) == 4
-    assert len(ids(client.get(URL, params={"q": "   "}, headers=auth()))) == 4
+    assert len(ids(client.get(URL, params={"q": ""}, headers=session_headers()))) == 4
+    assert len(ids(client.get(URL, params={"q": "   "}, headers=session_headers()))) == 4
 
 
 def test_q_sin_coincidencias(client, catalogo):
-    response = client.get(URL, params={"q": "inexistente"}, headers=auth())
+    response = client.get(URL, params={"q": "inexistente"}, headers=session_headers())
 
     assert response.json()["items"] == []
     assert response.json()["total"] == 0
@@ -291,7 +286,7 @@ def test_fechas_y_texto_combinados(client, catalogo):
     response = client.get(
         URL,
         params={"from": "2025-03-11", "to": "2025-03-31", "q": "practica"},
-        headers=auth(),
+        headers=session_headers(),
     )
 
     assert ids(response) == ["OP-2025-002"]
@@ -302,7 +297,7 @@ def test_filtros_combinados_con_paginacion(client, catalogo):
     response = client.get(
         URL,
         params={"from": "2025-01-01", "q": "op-2025", "page": 2, "page_size": 2},
-        headers=auth(),
+        headers=session_headers(),
     )
 
     assert ids(response) == ["OP-2025-001"]
@@ -321,7 +316,7 @@ def veinticinco(db_session: Session) -> list[str]:
 
 
 def test_por_defecto_pagina_1_de_20(client, veinticinco):
-    body = client.get(URL, headers=auth()).json()
+    body = client.get(URL, headers=session_headers()).json()
 
     assert [item["id"] for item in body["items"]] == veinticinco[:20]
     assert body["total"] == 25
@@ -330,7 +325,7 @@ def test_por_defecto_pagina_1_de_20(client, veinticinco):
 
 
 def test_la_ultima_pagina_trae_el_resto(client, veinticinco):
-    body = client.get(URL, params={"page": 2}, headers=auth()).json()
+    body = client.get(URL, params={"page": 2}, headers=session_headers()).json()
 
     assert [item["id"] for item in body["items"]] == veinticinco[20:]
     assert body["total"] == 25
@@ -340,13 +335,13 @@ def test_la_ultima_pagina_trae_el_resto(client, veinticinco):
 def test_las_paginas_no_se_solapan_ni_dejan_huecos(client, veinticinco):
     seen = []
     for page in range(1, 4):
-        seen += ids(client.get(URL, params={"page": page, "page_size": 10}, headers=auth()))
+        seen += ids(client.get(URL, params={"page": page, "page_size": 10}, headers=session_headers()))
 
     assert seen == veinticinco
 
 
 def test_una_pagina_mas_alla_del_final_viene_vacia_con_el_total(client, veinticinco):
-    body = client.get(URL, params={"page": 9}, headers=auth()).json()
+    body = client.get(URL, params={"page": 9}, headers=session_headers()).json()
 
     assert body["items"] == []
     assert body["total"] == 25
@@ -354,14 +349,14 @@ def test_una_pagina_mas_alla_del_final_viene_vacia_con_el_total(client, veintici
 
 def test_una_pagina_enorme_no_rompe_la_consulta(client, veinticinco):
     """Un OFFSET que no entra en un bigint no llega a Postgres."""
-    body = client.get(URL, params={"page": 2**62}, headers=auth()).json()
+    body = client.get(URL, params={"page": 2**62}, headers=session_headers()).json()
 
     assert body["items"] == []
     assert body["total"] == 25
 
 
 def test_page_size_maximo(client, veinticinco):
-    body = client.get(URL, params={"page_size": 100}, headers=auth()).json()
+    body = client.get(URL, params={"page_size": 100}, headers=session_headers()).json()
 
     assert len(body["items"]) == 25
     assert body["page_size"] == 100
@@ -372,8 +367,8 @@ def test_desempata_por_id_si_dos_empiezan_al_mismo_tiempo(client, db_session):
     for suffix in ("001", "003", "002"):
         add_operation(db_session, f"OP-2025-{suffix}", same)
 
-    first = ids(client.get(URL, params={"page_size": 2}, headers=auth()))
-    second = ids(client.get(URL, params={"page_size": 2, "page": 2}, headers=auth()))
+    first = ids(client.get(URL, params={"page_size": 2}, headers=session_headers()))
+    second = ids(client.get(URL, params={"page_size": 2, "page": 2}, headers=session_headers()))
 
     assert first + second == ["OP-2025-003", "OP-2025-002", "OP-2025-001"]
 
@@ -385,7 +380,7 @@ def test_la_operacion_abierta_no_aparece(client, db_session):
     add_operation(db_session, "OP-2025-001", local(2025, 3, 10), samples=2)
     add_operation(db_session, "OP-2025-002", local(2025, 3, 11), minutes=None, samples=2)
 
-    body = client.get(URL, headers=auth()).json()
+    body = client.get(URL, headers=session_headers()).json()
 
     assert [item["id"] for item in body["items"]] == ["OP-2025-001"]
     assert body["total"] == 1
@@ -394,13 +389,13 @@ def test_la_operacion_abierta_no_aparece(client, db_session):
 def test_la_operacion_aparece_apenas_se_cierra(client, db_session):
     add_operation(db_session, "OP-2025-001", local(2025, 3, 10))
     abierta = add_operation(db_session, "OP-2025-002", local(2025, 3, 11), minutes=None, samples=4)
-    assert ids(client.get(URL, headers=auth())) == ["OP-2025-001"]
+    assert ids(client.get(URL, headers=session_headers())) == ["OP-2025-001"]
 
     # Lo mismo que hace ReactorStateService al bajar SERMO: escribir ended_at.
     abierta.ended_at = abierta.started_at + timedelta(minutes=30)
     db_session.flush()
 
-    items = client.get(URL, headers=auth()).json()["items"]
+    items = client.get(URL, headers=session_headers()).json()["items"]
     assert [item["id"] for item in items] == ["OP-2025-002", "OP-2025-001"]
     assert items[0]["sample_count"] == 4
     assert items[0]["duration_minutes"] == 30
@@ -409,7 +404,7 @@ def test_la_operacion_aparece_apenas_se_cierra(client, db_session):
 def test_la_abierta_tampoco_aparece_al_buscarla(client, db_session):
     add_operation(db_session, "OP-2025-001", local(2025, 3, 11), minutes=None)
 
-    response = client.get(URL, params={"q": "OP-2025-001", "from": "2025-03-11"}, headers=auth())
+    response = client.get(URL, params={"q": "OP-2025-001", "from": "2025-03-11"}, headers=session_headers())
 
     assert ids(response) == []
 
@@ -434,19 +429,19 @@ def test_la_abierta_tampoco_aparece_al_buscarla(client, db_session):
     ],
 )
 def test_parametros_invalidos_devuelven_422(client: TestClient, params: dict):
-    response = client.get(URL, params=params, headers=auth())
+    response = client.get(URL, params=params, headers=session_headers())
 
     assert response.status_code == 422
 
 
 def test_from_posterior_a_to_explica_el_error(client: TestClient):
-    response = client.get(URL, params={"from": "2025-03-12", "to": "2025-03-11"}, headers=auth())
+    response = client.get(URL, params={"from": "2025-03-12", "to": "2025-03-11"}, headers=session_headers())
 
     [error] = response.json()["detail"]
     assert "`from` no puede ser posterior a `to`" in error["msg"]
 
 
 def test_from_igual_a_to_es_valido(client: TestClient):
-    response = client.get(URL, params={"from": "2025-03-12", "to": "2025-03-12"}, headers=auth())
+    response = client.get(URL, params={"from": "2025-03-12", "to": "2025-03-12"}, headers=session_headers())
 
     assert response.status_code == 200

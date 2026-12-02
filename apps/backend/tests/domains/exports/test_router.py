@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domains.audit.models import AuditLog
-from tests.domains.historicals.test_router import auth
+from tests.sessions import AJAX_HEADERS, session_headers
 
 URL = "/api/v1/exports/log"
 
@@ -29,13 +29,13 @@ def entries(session: Session) -> list[AuditLog]:
     return list(session.scalars(select(AuditLog).order_by(AuditLog.id)))
 
 
-def test_sin_token_devuelve_401_y_no_registra(client: TestClient, db_session: Session):
-    assert client.post(URL, json=PNG).status_code == 401
+def test_sin_sesion_devuelve_418_y_no_registra(client: TestClient, db_session: Session):
+    assert client.post(URL, json=PNG, headers=AJAX_HEADERS).status_code == 418
     assert entries(db_session) == []
 
 
 def test_registra_la_exportacion_con_usuario_ip_y_detalle(client, db_session):
-    response = client.post(URL, json=PNG, headers=auth("jperez"))
+    response = client.post(URL, json=PNG, headers=session_headers("jperez"))
 
     assert response.status_code == 204
     assert response.content == b""
@@ -57,7 +57,7 @@ def test_desde_tiempo_real_sin_ventana(client, db_session):
         "variables": ["POTM4"],
         "file_name": "SSE_OP-2025-002_POTM4.png",
     }
-    assert client.post(URL, json=body, headers=auth()).status_code == 204
+    assert client.post(URL, json=body, headers=session_headers()).status_code == 204
     detail = json.loads(entries(db_session)[0].detail)
     assert detail["source"] == "realtime"
     assert detail["start"] is None and detail["end"] is None
@@ -80,6 +80,6 @@ def test_desde_tiempo_real_sin_ventana(client, db_session):
     ],
 )
 def test_cuerpo_invalido_devuelve_422_y_no_registra(client, db_session, change: dict):
-    response = client.post(URL, json={**PNG, **change}, headers=auth())
+    response = client.post(URL, json={**PNG, **change}, headers=session_headers())
     assert response.status_code == 422, response.text
     assert entries(db_session) == []

@@ -2,11 +2,10 @@
 # Un unico modelo de Settings; los distintos entornos (dev/staging/prod)
 # se resuelven con archivos .env distintos, no con clases separadas.
 from functools import lru_cache
-from typing import Annotated
 from urllib.parse import urlsplit
 
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.mqtt.topics import DEFAULT_SERMO_TOPIC, SERMO_QOS
 
@@ -49,11 +48,6 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = True
     session_idle_minutes: int = 60
     session_max_hours: int = 12
-
-    # NoDecode desactiva el parseo JSON que pydantic-settings aplica por defecto
-    # a los tipos complejos, para poder escribir la lista separada por comas en
-    # el .env (CORS_ORIGINS=http://localhost:5173,http://localhost:4173).
-    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
 
     realtime_max_latency_seconds: int = 2
 
@@ -126,13 +120,6 @@ class Settings(BaseSettings):
         # dos formas tienen que significar "usar CAS_URL".
         if isinstance(value, str) and not value.strip():
             return None
-        return value
-
-    @field_validator("cors_origins", mode="before")
-    @classmethod
-    def _split_cors_origins(cls, value: object) -> object:
-        if isinstance(value, str):
-            return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
 
 
