@@ -242,10 +242,12 @@ las personas tienen el mismo privilegio, como ya decia
   porque el backend corre con un solo worker (ver
   `docs/architecture/overview.md`, "Riesgos").
 - Mientras se implementan las tareas 1.4 a 1.13 conviven en el repo el
-  codigo viejo (JWT) y documentos que lo describen
-  (`docs/architecture/websocket-protocol.md`, `apps/frontend/README.md`).
-  Esos documentos llevan una nota que remite a este ADR y se reescriben en
-  las tareas 1.9 y 1.13.
+  codigo viejo (JWT) y documentos que lo describen. Esos documentos llevan
+  una nota que remite a este ADR y se reescriben o eliminan en la tarea
+  indicada:
+  - `docs/architecture/websocket-protocol.md` (tarea 1.9);
+  - `apps/frontend/README.md` (tarea 1.13);
+  - `apps/backend/app/domains/auth/adapters/sso/README.md` (tarea 1.4).
 
 ### Pendiente de confirmar con PSI
 Se pregunta en la tarea 1.15 y se anota abajo:
