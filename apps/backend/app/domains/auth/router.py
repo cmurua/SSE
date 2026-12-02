@@ -1,4 +1,6 @@
-# Endpoints: POST /login, POST /refresh, POST /logout, GET /me.
+# Endpoints: POST /refresh, POST /logout, GET /me. El inicio de sesion es con
+# CAS de la UNC (ver docs/decisions/0003-autenticacion-con-cas.md): el SSE no
+# recibe usuario y contrasena.
 # No hay roles (confirmado): todo usuario autenticado tiene el mismo nivel de acceso.
 from fastapi import APIRouter
 
@@ -6,11 +8,6 @@ from app.domains.auth.dependencies import CurrentUser
 from app.domains.auth.schemas import AuthenticatedUser
 
 router = APIRouter()
-
-
-@router.post("/login")
-def login():
-    raise NotImplementedError
 
 
 @router.post("/refresh")

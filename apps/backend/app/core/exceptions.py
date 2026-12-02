@@ -8,14 +8,6 @@ class DomainError(Exception):
     pass
 
 
-class InvalidCredentialsError(DomainError):
-    pass
-
-
-class AccountLockedError(DomainError):
-    pass
-
-
 class ReactorNotOperatingError(DomainError):
     pass
 

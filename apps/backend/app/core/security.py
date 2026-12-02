@@ -1,7 +1,7 @@
-# Emision/validacion de JWT propio (access + refresh). La verificacion de
-# CREDENCIALES (usuario/contrasena) vive en domains/auth/adapters, no aca:
-# este modulo solo firma y valida tokens una vez que la identidad ya fue
-# aprobada por el proveedor de credenciales correspondiente.
+# Emision/validacion de JWT propio (access + refresh). Este modulo solo firma
+# y valida tokens; quien es el usuario lo establece CAS de la UNC (ver
+# docs/decisions/0003-autenticacion-con-cas.md). Se mantiene hasta que REST y
+# WebSocket pasen a la sesion de servidor (tareas 1.8 y 1.9).
 #
 # Hacia afuera no se filtra ninguna excepcion de PyJWT: todo error se traduce
 # a la jerarquia TokenError de core/exceptions.py, para que el resto del

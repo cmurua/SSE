@@ -1,8 +1,8 @@
 # RESERVADO: fuente real de muestras, la PC principal del reactor.
 #
-# Se deja el archivo creado y sin implementar a proposito, igual que
-# domains/auth/adapters/sso/: marca donde va la integracion y evita que la
-# decision de pull/push se tome por descarte cuando llegue el momento.
+# Se deja el archivo creado y sin implementar a proposito: marca donde va la
+# integracion y evita que la decision de pull/push se tome por descarte
+# cuando llegue el momento.
 #
 # Para habilitarla alcanza con implementar `read()` y poner
 # ACQUISITION_SOURCE=main_pc en el .env; nada mas del backend cambia (ver
