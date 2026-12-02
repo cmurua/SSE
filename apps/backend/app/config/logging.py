@@ -4,18 +4,23 @@ import logging
 import re
 from collections.abc import Iterable
 
+import httpx
+
 # Loggers que escriben la URL completa, query string incluida: uvicorn.access
-# en cada request HTTP y uvicorn.error en cada handshake WebSocket
-# ('"WebSocket /ruta?..." [accepted]').
-_URL_LOGGERS = ("uvicorn.access", "uvicorn.error")
+# en cada request HTTP, uvicorn.error en cada handshake WebSocket
+# ('"WebSocket /ruta?..." [accepted]') y httpx en cada request saliente
+# ('HTTP Request: GET https://...'), como la validacion del ticket de CAS.
+_URL_LOGGERS = ("uvicorn.access", "uvicorn.error", "httpx")
 
 
 class RedactQueryParamsFilter(logging.Filter):
     """Enmascara el valor de ciertos parametros de query en los logs.
 
     Existe por el access token de los WebSocket, que viaja en la URL (ver
-    app/websocket/dependencies.py): sin esto, cualquiera con acceso a los logs
-    podria reusar una sesion valida.
+    app/websocket/dependencies.py), y por el ticket de CAS, que viaja en la
+    URL de ida y vuelta (ver app/domains/auth/cas/validator.py): sin esto,
+    cualquiera con acceso a los logs podria reusar una sesion valida o abrir
+    una con un ticket todavia sin usar.
 
     Reescribe los argumentos uno por uno en vez de formatear el mensaje,
     porque el AccessFormatter de uvicorn espera `record.args` como la tupla
@@ -28,6 +33,10 @@ class RedactQueryParamsFilter(logging.Filter):
         self._pattern = re.compile(rf"([?&](?:{names})=)[^&#\s\"]*")
 
     def _redact(self, value):
+        # httpx pasa la URL como httpx.URL, no como str. Pasarla a str no
+        # cambia el mensaje: el formato la usa con %s.
+        if isinstance(value, httpx.URL):
+            value = str(value)
         if isinstance(value, str):
             return self._pattern.sub(r"\1[REDACTED]", value)
         return value

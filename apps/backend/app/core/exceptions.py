@@ -49,6 +49,19 @@ class WrongTokenTypeError(TokenError):
     """
 
 
+# --- CAS --------------------------------------------------------------------
+
+
+class CasUnavailableError(DomainError):
+    """No se obtuvo una respuesta valida de CAS al validar un ticket.
+
+    Timeout, error de red, status distinto de 200, XML malformado o una
+    respuesta exitosa sin la identidad del usuario. Es distinto de un ticket
+    rechazado (el validador devuelve None): aca el usuario no hizo nada mal
+    y el mensaje que ve tiene que decir que CAS no esta disponible.
+    """
+
+
 # --- WebSocket --------------------------------------------------------------
 
 
