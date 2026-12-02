@@ -12,8 +12,8 @@ import pytest
 from fastapi import WebSocketException
 
 from app.domains.reactor_data.acquisition import AcquiredSample
-from app.domains.reactor_state.schemas import ReactorState
 from app.domains.reactor_data.variable_catalog import REACTOR_VARIABLES_BY_ID
+from app.domains.reactor_state.schemas import ReactorState
 from app.domains.realtime.service import ALWAYS_SENT_VARIABLES, RealtimeService
 from app.websocket.events import WSCloseCode
 from app.websocket.manager import ConnectionManager
