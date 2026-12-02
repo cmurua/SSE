@@ -5,9 +5,8 @@
 #
 # - Separador `;` y coma decimal: con la coma como separador de campos, una
 #   planilla en espanol partiria cada numero en dos columnas.
-# - BOM UTF-8 al principio: sin el, Excel lo lee como ANSI y rompe cualquier
-#   caracter no ASCII (hoy las unidades son ASCII, pero no hay que depender
-#   de eso).
+# - BOM UTF-8 al principio: sin el, Excel lo lee como ANSI y rompe los
+#   caracteres no ASCII, como los de las unidades °C y µSv/h del encabezado.
 # - Fin de linea CRLF (RFC 4180).
 # - Una muestra por fila, sin reducir. `timestamp` en ISO 8601 UTC con
 #   milisegundos, como el resto de la API. Un canal sin dato es una celda

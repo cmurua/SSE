@@ -1,6 +1,7 @@
 // Rutas de la pantalla de Ayuda: una por seccion, /help/<id>, con el id igual
 // al nombre del archivo .md (ver helpContent.ts). Asi otras pantallas pueden
 // enlazar a una seccion puntual, por ejemplo helpPath("glosario").
+import { DEFAULT_LANGUAGE, toLanguage } from "@/i18n/languages";
 import { HELP_SECTIONS, type HelpSectionId } from "./helpContent";
 
 // Adonde lleva /help sin seccion, o una seccion que no existe.
@@ -28,6 +29,11 @@ export function resolveHelpRoute(param: string | undefined): HelpRoute {
   return section ? { section } : { redirectTo: helpPath(HELP_DEFAULT_SECTION) };
 }
 
-// El PDF esta en public/: Vite lo sirve tal cual, sin hash, bajo la base de
-// la app. Por ahora existe solo en espanol (las traducciones son la tarea 7.5).
-export const MANUAL_PDF_URL = `${import.meta.env.BASE_URL}manual/manual-usuario-sse.pdf`;
+// Los PDF estan en public/: Vite los sirve tal cual, sin hash, bajo la base
+// de la app. Hay uno por idioma (scripts/docs/build_manual.sh, tarea 7.5).
+/** URL del manual en PDF en el idioma de la interfaz; en espanol si el
+ *  idioma no es uno de los de la app. */
+export function manualPdfUrl(language: string): string {
+  const lang = toLanguage(language) ?? DEFAULT_LANGUAGE;
+  return `${import.meta.env.BASE_URL}manual/manual-usuario-sse-${lang}.pdf`;
+}

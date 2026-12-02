@@ -15,7 +15,7 @@ import {
   getHelpSection,
   getHelpSectionTitle,
 } from "../services/helpContent";
-import { MANUAL_PDF_URL, helpPath, resolveHelpRoute } from "../services/helpRoutes";
+import { helpPath, manualPdfUrl, resolveHelpRoute } from "../services/helpRoutes";
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
   "py-4 px-3 text-[13px] font-medium border-b-2 -mb-px text-center transition-colors " +
@@ -38,7 +38,7 @@ export function HelpPage() {
       <div className="banner">{t("title")}</div>
 
       <div className="flex justify-end">
-        <a href={MANUAL_PDF_URL} download className="btn-ghost" data-manual-pdf>
+        <a href={manualPdfUrl(i18n.language)} download className="btn-ghost" data-manual-pdf>
           {t("downloadManual")}
         </a>
       </div>

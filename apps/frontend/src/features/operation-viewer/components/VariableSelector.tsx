@@ -156,7 +156,11 @@ export function VariableSelector({
                     {selected && <ICheck size={9} className="text-white" strokeWidth={3} />}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[13px] font-medium truncate">{variable.name}</span>
+                    {/* Hasta dos renglones: los nombres largos ("Nivel de Disparo
+                        Monitor Sala de Control") no se cortan con "...". */}
+                    <span className="block text-[13px] font-medium leading-snug line-clamp-2">
+                      {variable.name}
+                    </span>
                     <span className="block text-[10px] text-muted font-mono">
                       {variable.id} · {formatRange(variable)}
                       {variable.kind === "consigna" && ` · ${t("viewer.variables.setpoint")}`}
