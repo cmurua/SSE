@@ -1,7 +1,8 @@
-# Composition root de autenticacion: elige que CredentialsProvider usar
-# (hoy: ExternalApiCredentialsProvider) y expone get_current_user() para
-# proteger endpoints REST. Cambiar de proveedor (p. ej. a SSO real en el
-# futuro) es editar SOLO este archivo.
+# Composition root de autenticacion: expone get_current_user() para proteger
+# endpoints REST. La identidad la establece CAS de la UNC (ver
+# docs/decisions/0003-autenticacion-con-cas.md); mientras REST y WebSocket no
+# pasen a la sesion de servidor (tareas 1.8 y 1.9), se sigue leyendo del
+# access token propio.
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
@@ -9,12 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.exceptions import ExpiredTokenError, TokenError
 from app.core.security import decode_access_token
-from app.domains.auth.adapters.external_api_provider import (
-    ExternalApiCredentialsProvider,
-)
 from app.domains.auth.schemas import AuthenticatedUser
-
-# from app.domains.auth.adapters.sso import SsoCredentialsProvider  # futuro
 
 # auto_error=False: la ausencia del header llega como None y el 401 lo
 # construimos nosotros. FastAPI 0.142 ya responde 401 con WWW-Authenticate por
@@ -23,10 +19,6 @@ from app.domains.auth.schemas import AuthenticatedUser
 # modos de falla -- falta, expiro, invalido -- salgan del mismo lugar, con el
 # mismo formato y en el mismo idioma que el resto de la API.
 bearer_scheme = HTTPBearer(auto_error=False, description="Access token (JWT)")
-
-
-def get_credentials_provider():
-    return ExternalApiCredentialsProvider()
 
 
 def _unauthorized(detail: str, error: str | None = None) -> HTTPException:
@@ -54,11 +46,9 @@ def get_current_user(
     que esta dependency es todo lo que hace falta para marcar un endpoint como
     "requiere sesion".
 
-    La identidad sale del token y no de la base: el `sub` es el usuario que el
-    proveedor de credenciales ya valido al emitirlo. No hay tabla de usuarios
-    -- el padron vive en el modulo externo -- asi que no hay a quien
-    consultar, y volver a preguntarle al proveedor en cada request anularia el
-    sentido de tener un token.
+    La identidad sale del token y no de la base: el `sub` es el usuario que
+    ya se autentico al emitirlo. No hay tabla de usuarios -- puede entrar
+    toda persona que CAS autentique -- asi que no hay a quien consultar.
     """
     if credentials is None:
         raise _unauthorized("Falta el token de acceso")

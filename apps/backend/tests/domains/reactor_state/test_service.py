@@ -234,7 +234,7 @@ async def test_timestamp_sin_zona_se_interpreta_como_utc():
 
     await service.apply_signal(
         # Naive a proposito: es justamente el caso que se esta probando.
-        SermoSignal(sermo=True, timestamp=datetime(2026, 9, 30, 12, 0, 0))  # noqa: DTZ001
+        SermoSignal(sermo=True, timestamp=datetime(2026, 9, 30, 12, 0, 0))
     )
 
     started_at = repository.opened[0]["started_at"]

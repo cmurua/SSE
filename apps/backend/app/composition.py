@@ -4,7 +4,7 @@
 # Es el unico archivo que sabe que adaptador concreto se usa. Cambiar la
 # fuente de muestras (simulada -> PC principal) o el broker es editar aca y el
 # .env; ningun dominio se entera. Mismo criterio que
-# domains/auth/dependencies.py para el proveedor de credenciales.
+# domains/auth/dependencies.py para la autenticacion.
 from __future__ import annotations
 
 import asyncio

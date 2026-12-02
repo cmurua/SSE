@@ -1,6 +1,7 @@
-# ORM: refresh tokens emitidos (para poder revocarlos en logout) y registro
-# de intentos fallidos de login (RF03). No hay tabla de "usuarios" propia:
-# la identidad la resuelve el CredentialsProvider externo.
+# ORM: refresh tokens emitidos (para poder revocarlos en logout). No hay
+# tabla de "usuarios" propia: la identidad la establece CAS de la UNC, y el
+# bloqueo por intentos fallidos (RF03) queda a cargo de CAS (ver
+# docs/decisions/0003-autenticacion-con-cas.md).
 from datetime import datetime
 
 from sqlalchemy import DateTime, String
@@ -17,13 +18,3 @@ class RefreshToken(Base):
     subject: Mapped[str] = mapped_column(String, index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked: Mapped[bool] = mapped_column(default=False)
-
-
-class LoginAttempt(Base):
-    __tablename__ = "login_attempts"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    username: Mapped[str] = mapped_column(String, index=True)
-    ip_address: Mapped[str] = mapped_column(String)
-    successful: Mapped[bool] = mapped_column()
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

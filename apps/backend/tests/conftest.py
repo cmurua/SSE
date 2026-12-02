@@ -109,8 +109,3 @@ def db_session(db_engine: Engine) -> Iterator[Session]:
         transaction.rollback()
         connection.close()
 
-
-@pytest.fixture
-def mock_credentials_provider():
-    from app.domains.auth.adapters.mock_provider import MockCredentialsProvider
-    return MockCredentialsProvider()
