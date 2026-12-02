@@ -18,8 +18,8 @@ apps/frontend/src/content/help/
 │   ├── tiempo-real.md
 │   ├── historicos.md
 │   └── glosario.md
-├── en/            (tarea 7.5; mismos nombres de archivo)
-├── pt/            (tarea 7.5; mismos nombres de archivo)
+├── en/            (mismos nombres de archivo, tarea 7.5)
+├── pt/            (mismos nombres de archivo, tarea 7.5)
 └── img/           (imagenes, compartidas por todos los idiomas)
 ```
 
@@ -98,6 +98,13 @@ una seccion no existe en el idioma activo, la pantalla muestra la version en
 espanol. Para agregar un idioma alcanza con crear su carpeta con los mismos
 nombres de archivo.
 
+`en/` y `pt/` son traducciones de `es/` (tarea 7.5): **un cambio del
+instructivo se hace primero en espanol y despues se lleva a los otros dos
+idiomas**, en el mismo commit. Los nombres de botones y pantallas que se
+citan entre comillas invertidas tienen que ser los de la interfaz en ese
+idioma (`locales/<idioma>/*.json`). Cada traduccion usa sus propias
+capturas, con el sufijo del idioma (`tiempo-real-pantalla-en.png`).
+
 ## Controles automaticos
 
 `apps/frontend/src/features/help/services/helpContent.test.ts` falla si:
@@ -115,34 +122,33 @@ Para agregar una seccion nueva hay que crear el archivo y sumar su id a
 El PDF se genera con un solo comando, desde cualquier carpeta del repo:
 
 ```bash
-scripts/docs/build_manual.sh
+scripts/docs/build_manual.sh        # los tres idiomas
+scripts/docs/build_manual.sh en     # solo uno
 ```
 
 Solo hace falta Docker: pandoc corre en un contenedor
 (`infra/docker/manual.Dockerfile`, que suma a `pandoc/latex` las fuentes
-DejaVu y el espanol de LaTeX). La primera vez construye la imagen
-`sse-manual`; despues tarda unos segundos.
+DejaVu y el espanol y el portugues de LaTeX). La primera vez construye la
+imagen `sse-manual`; despues tarda unos segundos por idioma.
 
-- Une las secciones de `es/` en el orden de las pestanas de la Ayuda, que
-  lee de `HELP_SECTIONS` en `helpContent.ts`: una seccion nueva entra sola.
+- Genera un PDF por idioma, con las secciones de `<idioma>/` en el orden de
+  las pestanas de la Ayuda, que lee de `HELP_SECTIONS` en `helpContent.ts`:
+  una seccion nueva entra sola.
 - Cada `#` es un capitulo y cada `##` una seccion numerada. Lleva portada,
-  indice y la fecha de version, que es la del ultimo commit que toco
-  `src/content/help/es/` o `src/content/help/img/` (regenerar sin cambios da
-  la misma fecha).
+  indice y la fecha de version en el idioma del manual. La fecha es la del
+  ultimo commit que toco `src/content/help/<idioma>/` o
+  `src/content/help/img/` (regenerar sin cambios da la misma fecha).
 - Las imagenes salen con su texto alternativo como epigrafe ("Figura 2.1:
   ..."). Los comentarios `<!-- -->` no aparecen.
-- Deja el archivo en `apps/frontend/public/manual/manual-usuario-sse.pdf`, que
-  se versiona en el repo. La pantalla de Ayuda lo ofrece con el boton
-  "Descargar manual (PDF)" y un test verifica que el archivo exista.
+- Deja los archivos en
+  `apps/frontend/public/manual/manual-usuario-sse-<idioma>.pdf`, que se
+  versionan en el repo. La pantalla de Ayuda ofrece el del idioma activo con
+  el boton "Descargar manual (PDF)", y un test verifica que existan los tres.
 
 **Cuando regenerarlo:** en el mismo commit que cambie el contenido del
-instructivo (un `.md` de `es/` o una imagen de `img/`), y siempre antes de
-cada version que se entregue. Asi el PDF que se descarga coincide con lo que
+instructivo (un `.md` o una imagen de `img/`), y siempre antes de cada
+version que se entregue. Asi el PDF que se descarga coincide con lo que
 muestra la pantalla de Ayuda.
-
-Por ahora el PDF existe solo en espanol; en ingles y portugues el boton avisa
-que el manual esta en espanol. Las versiones traducidas llegan con la tarea
-7.5.
 
 ## Capturas de pantalla
 
@@ -150,8 +156,8 @@ Las capturas de `img/` no se sacan a mano: las saca un script que recorre el
 SSE en un Firefox sin ventana, como lo haria un usuario.
 
 ```bash
-scripts/docs/capture_help_screenshots.py              # en espanol
-scripts/docs/capture_help_screenshots.py --lang en    # con sufijo -en
+scripts/docs/capture_help_screenshots.py                          # en espanol
+scripts/docs/capture_help_screenshots.py --lang en --lang pt      # con sufijo -en y -pt
 ```
 
 - Necesita el stack levantado con un token de desarrollo vigente
@@ -187,4 +193,3 @@ que va a usar el `.md`.
   `![texto alternativo](../img/archivo.png)`. Dentro de un comentario no se
   puede escribir con esa sintaxis: el test de `helpContent` exigiria que la
   imagen ya exista.
-- Tarea 7.5: traducciones a ingles y portugues.

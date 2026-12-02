@@ -30,7 +30,8 @@ En el panel `Criterios de búsqueda` se puede filtrar por:
 - **`Desde` y `Hasta`**: el día en que empezó la operación. Los dos días se
   incluyen. Se puede completar solo uno: solo `Desde` muestra las
   operaciones a partir de ese día, y solo `Hasta`, las anteriores. `Desde`
-  no puede ser posterior a `Hasta`.
+  no puede ser posterior a `Hasta`, y ninguna de las dos puede ser
+  posterior a hoy.
 - **`ID o nombre`**: muestra las operaciones cuyo identificador o nombre
   contienen el texto escrito, sin distinguir mayúsculas de minúsculas. Por
   ejemplo, `2025` encuentra todas las del 2025.

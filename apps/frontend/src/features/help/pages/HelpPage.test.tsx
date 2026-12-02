@@ -10,10 +10,11 @@ import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it } from "vitest";
-import "@/i18n";
+import i18n from "@/i18n";
+import { LANGUAGES } from "@/i18n/languages";
 import { HelpMarkdown } from "../components/HelpMarkdown";
 import { HELP_SECTIONS } from "../services/helpContent";
-import { MANUAL_PDF_URL } from "../services/helpRoutes";
+import { manualPdfUrl } from "../services/helpRoutes";
 import { HelpPage } from "./HelpPage";
 
 function renderAt(url: string) {
@@ -48,16 +49,28 @@ describe("HelpPage", () => {
     expect(renderAt("/help/introduccion")).toContain('<div class="banner">Guía de ayuda</div>');
   });
 
-  it("ofrece el manual en PDF en todas las secciones, y el archivo existe", () => {
+  it("ofrece el manual en PDF en todas las secciones", () => {
     for (const section of HELP_SECTIONS) {
       const link = /<a [^>]*data-manual-pdf[^>]*>([^<]*)<\/a>/.exec(renderAt(`/help/${section}`));
-      expect(link?.[0]).toContain(`href="${MANUAL_PDF_URL}"`);
+      expect(link?.[0]).toContain(`href="${manualPdfUrl("es")}"`);
       expect(link?.[0]).toContain("download");
       expect(link?.[1]).toBe("Descargar manual (PDF)");
     }
+  });
+
+  it.each(LANGUAGES)("el manual en %s existe y es el que se ofrece en ese idioma", async (lng) => {
+    await i18n.changeLanguage(lng);
+    const link = /<a [^>]*data-manual-pdf[^>]*>/.exec(renderAt("/help/introduccion"))?.[0] ?? "";
+    expect(link).toContain(`href="${manualPdfUrl(lng)}"`);
+    expect(manualPdfUrl(lng)).toContain(`-${lng}.pdf`);
     // public/ se sirve en la raiz de la app: /manual/x.pdf es public/manual/x.pdf.
-    const file = MANUAL_PDF_URL.replace(import.meta.env.BASE_URL, "");
+    const file = manualPdfUrl(lng).replace(import.meta.env.BASE_URL, "");
     expect(existsSync(resolve(process.cwd(), "public", file))).toBe(true);
+    await i18n.changeLanguage("es");
+  });
+
+  it("un idioma que la app no tiene baja el manual en espanol", () => {
+    expect(manualPdfUrl("fr")).toBe(manualPdfUrl("es"));
   });
 
   it("muestra las cuatro pestanas, en orden, con el titulo de su archivo y su ruta", () => {
