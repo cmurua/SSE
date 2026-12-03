@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     # El import va aca y no arriba para que `--url` sirva en entornos donde la
-    # config de la app no esta completa (falta JWT_SECRET, por ejemplo).
+    # config de la app no esta completa (falta CAS_SERVICE_URL, por ejemplo).
     url = args.url
     if url is None:
         from app.config.settings import get_settings

@@ -1,30 +1,55 @@
-# Autenticacion del handshake WebSocket (get_current_user_ws). Se prueba por
-# WebSocket contra una app minima y no llamando a la funcion suelta, porque
-# el contrato es de protocolo: con que codigo se cierra y que el cliente no
-# reciba nada antes. Los endpoints WS reales (reactor-state, y realtime
-# cuando exista) usan esta misma dependency.
+# Autenticacion del handshake WebSocket (get_current_user_ws) con la sesion
+# de servidor. Se prueba por WebSocket contra una app minima y no llamando a
+# la funcion suelta, porque el contrato es de protocolo: con que codigo se
+# cierra y que el cliente no reciba nada antes.
+#
+# La sesion es real (Postgres, fixture `db_session`), y la app minima incluye
+# el router de auth real: asi se prueba de punta a punta que el logout y el
+# Single Logout cortan los WebSockets abiertos de la sesion.
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
-import jwt
 import pytest
 from fastapi import FastAPI, WebSocket, WebSocketException
 from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 from starlette.websockets import WebSocketDisconnect
 
-from app.config.settings import get_settings
+from app.config.settings import Settings, get_settings
 from app.core.exceptions import websocket_exception_handler
-from app.core.security import (
-    ACCESS_TOKEN_TYPE,
-    create_access_token,
-    create_refresh_token,
+from app.db.session import get_db
+from app.domains.auth.cas import FakeTicketValidator
+from app.domains.auth.dependencies import (
+    SESSION_REQUIRED_DETAIL,
+    get_auth_service_factory,
+    get_ticket_validator,
 )
+from app.domains.auth.models import UserSession
+from app.domains.auth.repository import SessionRepository
+from app.domains.auth.router import router as auth_router
+from app.domains.auth.service import AuthService, hash_secret
 from app.main import app
-from app.websocket.dependencies import CurrentUserWS, _close_when_expired
+from app.websocket import sessions
+from app.websocket.dependencies import ORIGIN_NOT_ALLOWED_REASON, CurrentUserWS
 from app.websocket.events import WSCloseCode
-
-settings = get_settings()
+from app.websocket.sessions import SESSION_CLOSED_REASON
+from tests.domains.auth.test_router import single_logout_form
+from tests.domains.reactor_state.test_router import wait_until
 
 URL = "/ws"
+LOGOUT = "/api/v1/auth/logout"
+VALIDATE = "/api/v1/auth/validate"
+
+SERVICE_URL = "https://sse.example.unc.edu.ar"
+ORIGIN = SERVICE_URL
+SESSION_COOKIE = get_settings().session_cookie_name
+
+RAW = "cookie-de-jperez"
+TICKET = "ST-1-abcdef"
 
 
 class RecordingApp:
@@ -50,38 +75,83 @@ class RecordingApp:
 
 
 @pytest.fixture
+def settings() -> Settings:
+    return get_settings().model_copy(
+        update={"cas_service_url": SERVICE_URL, "session_cookie_secure": False}
+    )
+
+
+@pytest.fixture
 def executed() -> list[str]:
     """Usuarios con los que llego a correr el endpoint."""
     return []
 
 
 @pytest.fixture
-def recorder(executed) -> RecordingApp:
-    app = FastAPI()
-    app.add_exception_handler(WebSocketException, websocket_exception_handler)
+def recorder(executed, db_session: Session, settings: Settings) -> RecordingApp:
+    test_app = FastAPI()
+    test_app.add_exception_handler(WebSocketException, websocket_exception_handler)
+    test_app.include_router(auth_router, prefix="/api/v1/auth")
 
-    @app.websocket(URL)
+    @test_app.websocket(URL)
     async def protected(websocket: WebSocket, user: CurrentUserWS):
-        executed.append(user.username)
+        executed.append(user.id)
         await websocket.accept()
-        await websocket.send_json({"username": user.username})
+        await websocket.send_json({"id": user.id})
         while (await websocket.receive())["type"] != "websocket.disconnect":
             pass
 
-    return RecordingApp(app)
+    @contextmanager
+    def open_service() -> Iterator[AuthService]:
+        yield AuthService(FakeTicketValidator({}), SessionRepository(db_session), settings)
+
+    test_app.dependency_overrides[get_db] = lambda: db_session
+    test_app.dependency_overrides[get_settings] = lambda: settings
+    test_app.dependency_overrides[get_ticket_validator] = lambda: FakeTicketValidator({})
+    test_app.dependency_overrides[get_auth_service_factory] = lambda: open_service
+    return RecordingApp(test_app)
 
 
 @pytest.fixture
-def client(recorder) -> TestClient:
-    return TestClient(recorder)
+def client(recorder) -> Iterator[TestClient]:
+    # Con `with`: un solo event loop para los WebSocket y los requests. Sin
+    # el, cada conexion corre en su propio loop y el logout tendria que
+    # cerrar sockets de otro.
+    with TestClient(recorder, follow_redirects=False) as client:
+        yield client
 
 
-def forge(claims: dict, secret: str | None = None) -> str:
-    return jwt.encode(claims, secret or settings.jwt_secret, algorithm=settings.jwt_algorithm)
+def add_session(
+    db_session: Session,
+    raw: str = RAW,
+    *,
+    ticket: str = TICKET,
+    expires_in: timedelta = timedelta(hours=12),
+) -> str:
+    """Crea la sesion en la base y devuelve su id."""
+    now = datetime.now(UTC)
+    SessionRepository(db_session).create(
+        session_hash=hash_secret(raw),
+        user_id="5f1a2b3c",
+        cas_user="jperez",
+        names="Juan",
+        last_names="Perez",
+        service_ticket_hash=hash_secret(ticket),
+        ip_address="10.0.0.1",
+        now=now,
+        expires_at=now + expires_in,
+    )
+    return hash_secret(raw)
 
 
-def bearer(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+def browser(raw: str | None = RAW, origin: str | None = ORIGIN) -> dict[str, str]:
+    """Headers del handshake de un navegador en el SPA."""
+    headers = {}
+    if raw is not None:
+        headers["Cookie"] = f"{SESSION_COOKIE}={raw}"
+    if origin is not None:
+        headers["Origin"] = origin
+    return headers
 
 
 def connect_and_expect_close(client: TestClient, url: str = URL, **kwargs) -> WebSocketDisconnect:
@@ -93,34 +163,42 @@ def connect_and_expect_close(client: TestClient, url: str = URL, **kwargs) -> We
     return closed.value
 
 
+def expect_close(websocket) -> WebSocketDisconnect:
+    with pytest.raises(WebSocketDisconnect) as closed:
+        websocket.receive_json()
+    return closed.value
+
+
+def rows(db_session: Session) -> list[UserSession]:
+    db_session.expire_all()
+    return list(db_session.scalars(select(UserSession)))
+
+
 # --- Conexion aceptada -------------------------------------------------------
 
 
-def test_acepta_el_token_por_query_param(client: TestClient):
-    """El medio del navegador (RFC 6750 2.3)."""
-    token = create_access_token("jperez")
+def test_con_sesion_valida_y_el_origen_del_sse_acepta(client: TestClient, db_session: Session):
+    session_id = add_session(db_session)
 
-    with client.websocket_connect(f"{URL}?access_token={token}") as websocket:
-        assert websocket.receive_json() == {"username": "jperez"}
+    with client.websocket_connect(URL, headers=browser()) as websocket:
+        assert websocket.receive_json() == {"id": "5f1a2b3c"}
+        # Queda registrada para que el logout la pueda cortar...
+        assert sessions.open_count(session_id) == 1
 
-
-def test_acepta_el_token_por_header(client: TestClient):
-    """El medio de los clientes que pueden mandar headers (RFC 6750 2.1)."""
-    with client.websocket_connect(URL, headers=bearer(create_access_token("jperez"))) as websocket:
-        assert websocket.receive_json() == {"username": "jperez"}
+    # ...y sale del registro cuando el cliente se va.
+    assert sessions.open_count(session_id) == 0
 
 
 # --- Conexion rechazada ------------------------------------------------------
 
 
-def test_sin_token_se_rechaza_antes_de_recibir_cualquier_dato(
+def test_sin_cookie_se_rechaza_antes_de_recibir_cualquier_dato(
     client: TestClient, recorder: RecordingApp, executed: list[str]
 ):
-    """Criterio de aceptacion de la 2.3, verificado a nivel de protocolo."""
-    closed = connect_and_expect_close(client)
+    closed = connect_and_expect_close(client, headers=browser(raw=None))
 
     assert closed.code == WSCloseCode.POLICY_VIOLATION
-    assert closed.reason == "Falta el token de acceso"
+    assert closed.reason == SESSION_REQUIRED_DETAIL
     # El endpoint no llego a correr...
     assert executed == []
     # ...y el servidor no mando ningun dato: solo el accept (para que el
@@ -128,121 +206,153 @@ def test_sin_token_se_rechaza_antes_de_recibir_cualquier_dato(
     assert recorder.sent == ["websocket.accept", "websocket.close"]
 
 
-def test_token_expirado_cierra_con_4401(client: TestClient, recorder: RecordingApp):
-    vencido = forge(
-        {
-            "sub": "jperez",
-            "type": ACCESS_TOKEN_TYPE,
-            "exp": datetime.now(UTC) - timedelta(seconds=1),
-        }
-    )
-
-    closed = connect_and_expect_close(client, f"{URL}?access_token={vencido}")
-
-    # Distinto del resto: es el unico caso en el que conviene renovar y
-    # reconectar.
-    assert closed.code == WSCloseCode.TOKEN_EXPIRED
-    assert recorder.sent == ["websocket.accept", "websocket.close"]
-
-
-def test_firma_invalida_cierra_con_1008(client: TestClient):
-    ajeno = forge(
-        {
-            "sub": "jperez",
-            "type": ACCESS_TOKEN_TYPE,
-            "exp": datetime.now(UTC) + timedelta(minutes=5),
-        },
-        secret="un-secreto-distinto-igual-de-largo-que-el-nuestro",
-    )
-
-    closed = connect_and_expect_close(client, f"{URL}?access_token={ajeno}")
+def test_cookie_vacia_cuenta_como_ausente(client: TestClient):
+    closed = connect_and_expect_close(client, headers=browser(raw=""))
 
     assert closed.code == WSCloseCode.POLICY_VIOLATION
-    assert closed.reason == "Token invalido"
+    assert closed.reason == SESSION_REQUIRED_DETAIL
 
 
-def test_token_malformado_cierra_con_1008(client: TestClient):
-    closed = connect_and_expect_close(client, f"{URL}?access_token=esto-no-es-un-jwt")
-
-    assert closed.code == WSCloseCode.POLICY_VIOLATION
-
-
-def test_un_refresh_token_no_abre_un_websocket(client: TestClient, executed: list[str]):
-    closed = connect_and_expect_close(
-        client, f"{URL}?access_token={create_refresh_token('jperez')}"
-    )
+def test_cookie_que_no_es_una_sesion_cierra_con_1008(client: TestClient, executed: list[str]):
+    closed = connect_and_expect_close(client, headers=browser(raw="inventada"))
 
     assert closed.code == WSCloseCode.POLICY_VIOLATION
+    assert closed.reason == SESSION_REQUIRED_DETAIL
     assert executed == []
 
 
-def test_query_param_vacio_cuenta_como_ausente(client: TestClient):
-    closed = connect_and_expect_close(client, f"{URL}?access_token=")
+def test_sesion_vencida_cierra_con_1008(client: TestClient, db_session: Session):
+    add_session(db_session, expires_in=timedelta(seconds=-1))
+
+    closed = connect_and_expect_close(client, headers=browser())
 
     assert closed.code == WSCloseCode.POLICY_VIOLATION
-    assert closed.reason == "Falta el token de acceso"
+    # Y se borra, como en REST.
+    assert rows(db_session) == []
 
 
-def test_el_esquema_del_header_tiene_que_ser_bearer(client: TestClient):
-    token = create_access_token("jperez")
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://otro-sistema.unc.edu.ar",
+        # Mismo host, otro esquema u otro puerto: otro origen.
+        "http://sse.example.unc.edu.ar",
+        "https://sse.example.unc.edu.ar:8443",
+        "null",
+    ],
+)
+def test_origen_ajeno_cierra_con_1008_aunque_la_sesion_sea_valida(
+    client: TestClient, db_session: Session, executed: list[str], origin: str
+):
+    """Cross-Site WebSocket Hijacking: una pagina de otro sitio abre el
+    WebSocket y el navegador le agrega la cookie de sesion igual."""
+    add_session(db_session)
 
-    closed = connect_and_expect_close(client, headers={"Authorization": f"Basic {token}"})
+    closed = connect_and_expect_close(client, headers=browser(origin=origin))
 
     assert closed.code == WSCloseCode.POLICY_VIOLATION
-
-
-def test_token_por_header_y_query_a_la_vez_se_rechaza(client: TestClient, executed: list[str]):
-    """RFC 6750 seccion 2: el cliente NO DEBE usar mas de un medio."""
-    token = create_access_token("jperez")
-
-    closed = connect_and_expect_close(client, f"{URL}?access_token={token}", headers=bearer(token))
-
-    assert closed.code == WSCloseCode.POLICY_VIOLATION
+    assert closed.reason == ORIGIN_NOT_ALLOWED_REASON
     assert executed == []
 
 
-def test_token_repetido_en_la_query_se_rechaza(client: TestClient):
-    token = create_access_token("jperez")
+def test_sin_origin_cierra_con_1008(client: TestClient, db_session: Session):
+    add_session(db_session)
 
-    closed = connect_and_expect_close(client, f"{URL}?access_token={token}&access_token={token}")
+    closed = connect_and_expect_close(client, headers=browser(origin=None))
 
     assert closed.code == WSCloseCode.POLICY_VIOLATION
+    assert closed.reason == ORIGIN_NOT_ALLOWED_REASON
 
 
-# --- Vencimiento con la conexion abierta -------------------------------------
+# --- Cierre con la conexion abierta ------------------------------------------
 
 
-def test_cierra_la_conexion_cuando_vence_el_token(client: TestClient):
-    """Un WS dura horas y el access minutos: sin esto, una sesion vencida
-    seguiria recibiendo datos. Tarda hasta 2 s (el `exp` es en segundos)."""
-    casi_vencido = forge(
-        {
-            "sub": "jperez",
-            "type": ACCESS_TOKEN_TYPE,
-            "exp": datetime.now(UTC) + timedelta(seconds=2),
-        }
-    )
+def test_el_logout_corta_los_websockets_de_la_sesion(client: TestClient, db_session: Session):
+    session_id = add_session(db_session)
 
-    with client.websocket_connect(URL, headers=bearer(casi_vencido)) as websocket:
-        assert websocket.receive_json() == {"username": "jperez"}
+    with (
+        client.websocket_connect(URL, headers=browser()) as primera,
+        client.websocket_connect(URL, headers=browser()) as segunda,
+    ):
+        primera.receive_json()
+        segunda.receive_json()
 
-        with pytest.raises(WebSocketDisconnect) as closed:
-            websocket.receive_json()
+        client.get(LOGOUT, headers=browser())
 
-    assert closed.value.code == WSCloseCode.TOKEN_EXPIRED
+        for websocket in (primera, segunda):
+            closed = expect_close(websocket)
+            assert closed.code == WSCloseCode.POLICY_VIOLATION
+            assert closed.reason == SESSION_CLOSED_REASON
+
+    assert sessions.open_count(session_id) == 0
 
 
-async def test_el_vencimiento_sobre_un_socket_muerto_no_deja_una_excepcion_suelta():
+def test_el_logout_no_corta_los_websockets_de_otra_sesion(
+    client: TestClient, db_session: Session
+):
+    add_session(db_session)
+    other = add_session(db_session, "cookie-de-otra-persona", ticket="ST-2-otro")
+
+    with client.websocket_connect(URL, headers=browser("cookie-de-otra-persona")) as websocket:
+        websocket.receive_json()
+
+        client.get(LOGOUT, headers=browser())
+
+        # El logout ya termino de cerrar los de su sesion cuando responde.
+        assert sessions.open_count(other) == 1
+
+
+def test_el_single_logout_corta_los_websockets_de_la_sesion(
+    client: TestClient, db_session: Session
+):
+    add_session(db_session)
+
+    with client.websocket_connect(URL, headers=browser()) as websocket:
+        websocket.receive_json()
+
+        response = client.post(VALIDATE, data=single_logout_form(TICKET))
+        assert response.status_code == 200
+
+        closed = expect_close(websocket)
+
+    assert closed.code == WSCloseCode.POLICY_VIOLATION
+    assert closed.reason == SESSION_CLOSED_REASON
+
+
+def test_cierra_la_conexion_cuando_vence_la_sesion(client: TestClient, db_session: Session):
+    """Un WebSocket dura horas con un solo handshake: sin el vigilante, una
+    sesion vencida seguiria recibiendo datos. El vencimiento por inactividad
+    usa el mismo camino (AuthService.session_deadline, ver test_service.py)."""
+    session_id = add_session(db_session, expires_in=timedelta(seconds=1))
+
+    with client.websocket_connect(URL, headers=browser()) as websocket:
+        websocket.receive_json()
+
+        closed = expect_close(websocket)
+
+    assert closed.code == WSCloseCode.POLICY_VIOLATION
+    assert closed.reason == SESSION_REQUIRED_DETAIL
+    # La sesion vencida se borra y la conexion sale del registro.
+    assert rows(db_session) == []
+    wait_until(lambda: sessions.open_count(session_id) == 0)
+
+
+async def test_cerrar_un_socket_muerto_no_deja_una_excepcion_suelta():
     """Cliente que se corto sin que el endpoint se enterara (uno que solo
-    publica y no lee): al vencer el token, cerrar el socket falla. La tarea
-    tiene que terminar limpia; si no, asyncio reporta "Task exception was
-    never retrieved"."""
+    publica y no lee): cerrar el socket falla. El cierre tiene que terminar
+    limpio; si no, la tarea del vigilante muere con una excepcion que nadie
+    recoge y asyncio la reporta en el log."""
 
     class DeadWebSocket:
         async def close(self, code: int = 1000, reason: str | None = None) -> None:
             raise WebSocketDisconnect(code=1006)
 
-    await _close_when_expired(DeadWebSocket(), expires_at=0)
+    dead = DeadWebSocket()
+    sessions.register("sesion-muerta", dead)
+
+    await sessions.close_session_sockets("sesion-muerta")
+
+    assert sessions.open_count("sesion-muerta") == 0
 
 
 # --- Endpoints reales --------------------------------------------------------
@@ -250,9 +360,21 @@ async def test_el_vencimiento_sobre_un_socket_muerto_no_deja_una_excepcion_suelt
 
 @pytest.mark.parametrize("url", ["/api/v1/reactor-state/ws", "/api/v1/realtime/ws"])
 def test_los_websocket_reales_exigen_sesion(url: str):
-    """Sin token se cierra con 1008 y no se llega al endpoint. Se usa la
+    """Sin cookie se cierra con 1008 y no se llega al endpoint. Se usa la
     app real para cubrir tambien el handler registrado en app/main.py."""
-    closed = connect_and_expect_close(TestClient(app), url)
+    origin = get_settings().allowed_origin
+
+    closed = connect_and_expect_close(TestClient(app), url, headers={"Origin": origin})
 
     assert closed.code == WSCloseCode.POLICY_VIOLATION
-    assert closed.reason == "Falta el token de acceso"
+    assert closed.reason == SESSION_REQUIRED_DETAIL
+
+
+@pytest.mark.parametrize("url", ["/api/v1/reactor-state/ws", "/api/v1/realtime/ws"])
+def test_los_websocket_reales_exigen_el_origen_del_sse(url: str):
+    closed = connect_and_expect_close(
+        TestClient(app), url, headers={"Origin": "https://otro-sistema.unc.edu.ar"}
+    )
+
+    assert closed.code == WSCloseCode.POLICY_VIOLATION
+    assert closed.reason == ORIGIN_NOT_ALLOWED_REASON

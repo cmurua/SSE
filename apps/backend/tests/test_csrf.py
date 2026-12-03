@@ -44,10 +44,11 @@ def test_get_no_lo_necesita(client: TestClient):
 
 
 def test_el_single_logout_de_cas_esta_exceptuado(client: TestClient):
-    # Lo manda el servidor de CAS, que no conoce el header (tarea 1.9).
+    # Lo manda el servidor de CAS, que no conoce el header. Un aviso que no se
+    # entiende responde 202: lo que importa es que llego al endpoint.
     response = client.post("/api/v1/auth/validate", data={"logoutRequest": "<x/>"})
 
-    assert response.status_code != 403
+    assert response.status_code == 202
 
 
 def test_fuera_de_la_api_no_aplica(client: TestClient):

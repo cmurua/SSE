@@ -13,8 +13,8 @@
 #
 # Hoy no se protege ningun router entero: cada endpoint que requiere sesion
 # lo anota con `user: CurrentUser` (ver domains/auth/dependencies.py). Son
-# todos los REST salvo GET /auth/login y GET /auth/validate, que son los que
-# abren la sesion.
+# todos los REST salvo los de domains/auth que abren o cierran la sesion:
+# GET /auth/login, GET y POST /auth/validate y GET /auth/logout.
 #
 # Ojo con los routers que mezclan REST y WebSocket (reactor-state, realtime):
 # la dependency a nivel router se aplicaria tambien al WS, que rechaza con

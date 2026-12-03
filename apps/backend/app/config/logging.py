@@ -16,11 +16,13 @@ _URL_LOGGERS = ("uvicorn.access", "uvicorn.error", "httpx")
 class RedactQueryParamsFilter(logging.Filter):
     """Enmascara el valor de ciertos parametros de query en los logs.
 
-    Existe por el access token de los WebSocket, que viaja en la URL (ver
-    app/websocket/dependencies.py), y por el ticket de CAS, que viaja en la
-    URL de ida y vuelta (ver app/domains/auth/cas/validator.py): sin esto,
-    cualquiera con acceso a los logs podria reusar una sesion valida o abrir
-    una con un ticket todavia sin usar.
+    Existe por el ticket de CAS, que viaja en la URL de ida y vuelta: en
+    GET /auth/validate?ticket=... (uvicorn.access) y en la validacion contra
+    CAS (httpx, ver app/domains/auth/cas/validator.py). Sin esto, cualquiera
+    con acceso a los logs podria abrir una sesion con un ticket todavia sin
+    usar.
+
+    La sesion no necesita esto: viaja en una cookie, y nadie loguea headers.
 
     Reescribe los argumentos uno por uno en vez de formatear el mensaje,
     porque el AccessFormatter de uvicorn espera `record.args` como la tupla

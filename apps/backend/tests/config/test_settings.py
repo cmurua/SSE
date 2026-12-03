@@ -18,7 +18,6 @@ def _sin_variables_de_cas(monkeypatch: pytest.MonkeyPatch) -> None:
 def make_settings(**overrides: object) -> Settings:
     values: dict[str, object] = {
         "database_url": "postgresql+psycopg://u:p@db:5432/sse",
-        "jwt_secret": "x" * 32,
         "cas_service_url": "http://localhost:5173",
     }
     values.update(overrides)
@@ -38,6 +37,15 @@ def test_la_service_url_es_el_endpoint_de_validacion_del_backend():
         ("https://sse.unc.edu.ar", "https://sse.unc.edu.ar"),
         # Un path no forma parte del origen que manda el navegador.
         ("https://unc.edu.ar/sse", "https://unc.edu.ar"),
+        ("http://localhost:5173/", "http://localhost:5173"),
+        # Se escribe como lo escribe el navegador en el header Origin, que el
+        # WebSocket compara textualmente: minusculas y sin puerto por defecto.
+        ("https://SSE.Unc.edu.ar", "https://sse.unc.edu.ar"),
+        ("HTTPS://sse.unc.edu.ar", "https://sse.unc.edu.ar"),
+        ("https://sse.unc.edu.ar:443", "https://sse.unc.edu.ar"),
+        ("http://localhost:80", "http://localhost"),
+        ("https://sse.unc.edu.ar:8443", "https://sse.unc.edu.ar:8443"),
+        ("http://[::1]:5173", "http://[::1]:5173"),
     ],
 )
 def test_el_origen_permitido_es_el_de_la_service_url(service_url: str, origin: str):
@@ -46,7 +54,7 @@ def test_el_origen_permitido_es_el_de_la_service_url(service_url: str, origin: s
 
 def test_cas_service_url_es_obligatoria():
     with pytest.raises(ValueError, match="cas_service_url"):
-        Settings(_env_file=None, database_url="postgresql+psycopg://u:p@db/sse", jwt_secret="x" * 32)
+        Settings(_env_file=None, database_url="postgresql+psycopg://u:p@db/sse")
 
 
 def test_por_defecto_apunta_al_autenticador_de_la_unc():

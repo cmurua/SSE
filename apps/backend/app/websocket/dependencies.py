@@ -1,10 +1,8 @@
-# Autenticacion de conexiones WebSocket: exige un access token JWT propio y lo
-# valida ANTES de aceptar la conexion. Es transitorio: REST ya usa la sesion
-# de servidor de CAS (domains/auth/dependencies.py) y el WebSocket pasa a la
-# misma cookie en la tarea 1.9. El contrato
-# completo -- por donde viaja el token y con que codigo se cierra -- esta en
-# docs/architecture/websocket-protocol.md; el por que, en
-# docs/decisions/0005-autenticacion-websocket.md.
+# Autenticacion de conexiones WebSocket: la misma sesion de servidor que REST
+# (app/domains/auth/dependencies.py), validada ANTES de aceptar la conexion.
+# El navegador manda la cookie de sesion sola en el handshake. El contrato
+# -- que se exige y con que codigo se cierra -- esta en
+# docs/architecture/websocket-protocol.md.
 #
 # Uso en un endpoint:
 #
@@ -12,119 +10,140 @@
 #     async def algo_ws(websocket: WebSocket, user: CurrentUserWS):
 #         await manager.serve(WSTopic.ALGO, websocket)
 #
-# Si el token no sirve, el endpoint nunca se ejecuta: la dependency lanza
+# Si no hay sesion, el endpoint nunca se ejecuta: la dependency lanza
 # WebSocketException y el handler de core/exceptions.py cierra la conexion
-# con el codigo correspondiente, sin que el cliente llegue a suscribirse.
+# con 1008, sin que el cliente llegue a suscribirse.
 import asyncio
-import contextlib
-import time
+import logging
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import Depends, WebSocket, WebSocketDisconnect, WebSocketException
-from fastapi.security.utils import get_authorization_scheme_param
-from pydantic import BaseModel
+import anyio
+from fastapi import Depends, WebSocket, WebSocketException
+from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.exceptions import ExpiredTokenError, TokenError
-from app.core.security import decode_access_token
+from app.core.exceptions import SessionRequiredError
+from app.domains.auth.dependencies import (
+    SESSION_REQUIRED_DETAIL,
+    AuthServiceFactory,
+    AuthServiceFactoryDep,
+    SettingsDep,
+)
+from app.domains.auth.schemas import AuthenticatedUser
+from app.websocket import sessions
 from app.websocket.events import WSCloseCode
 
+logger = logging.getLogger(__name__)
 
-class TokenUser(BaseModel):
-    """Identidad que afirma el access token (claim `sub`).
+ORIGIN_NOT_ALLOWED_REASON = "Origen no permitido"
 
-    No es AuthenticatedUser porque el token no trae sesion ni los datos de
-    CAS. Se va con el JWT en la tarea 1.9, cuando el WebSocket resuelva la
-    misma sesion que REST.
+# Minimo entre dos consultas del vigilante. Justo en el limite de
+# inactividad la sesion todavia vale (ver AuthService.resolve), asi que al
+# despertar en el vencimiento exacto la consulta puede devolver ese mismo
+# instante: sin este piso, el vigilante consultaria la base en un loop.
+MIN_RECHECK_SECONDS = 1.0
+# Si la base no responde, el vigilante reintenta despues de esto. Mientras
+# tanto la conexion sigue abierta: REST tampoco puede validar sesiones, y
+# cortar todos los WebSocket por una caida de la base no protege nada.
+DB_RETRY_SECONDS = 30.0
+
+
+def _reject(reason: str) -> WebSocketException:
+    return WebSocketException(code=WSCloseCode.POLICY_VIOLATION, reason=reason)
+
+
+async def _watch_session(
+    websocket: WebSocket,
+    session_id: str,
+    expires_at: datetime,
+    open_service: AuthServiceFactory,
+) -> None:
+    """Cierra con 1008 cuando la sesion vence o desaparece.
+
+    REST revalida la sesion en cada request; un WebSocket vive horas con un
+    solo handshake. Duerme hasta el proximo vencimiento posible y recien ahi
+    vuelve a consultar, porque la actividad REST de la misma sesion pudo
+    haberlo corrido. El logout y el Single Logout no lo esperan: cierran en
+    el acto con sessions.close_session_sockets().
+
+    `expires_at` es el vencimiento que se leyo en el handshake.
     """
 
-    username: str
+    def deadline() -> datetime | None:
+        with open_service() as service:
+            return service.session_deadline(session_id, datetime.now(UTC))
 
-# Nombre fijado por RFC 6750 seccion 2.3 ("URI Query Parameter"). Es el unico
-# medio que tiene un navegador: la API WebSocket de JS no permite agregar
-# headers al handshake. Como queda en la URL, uvicorn lo escribiria en el log;
-# app/config/logging.py lo enmascara.
-ACCESS_TOKEN_QUERY_PARAM = "access_token"
+    while True:
+        remaining = (expires_at - datetime.now(UTC)).total_seconds()
+        await asyncio.sleep(max(remaining, MIN_RECHECK_SECONDS))
+        try:
+            # El repositorio es sincronico: en un hilo, para no frenar el
+            # event loop (y con el, el resto de los WebSockets).
+            next_expiry = await anyio.to_thread.run_sync(deadline)
+        except SQLAlchemyError:
+            logger.warning(
+                "No se pudo consultar la sesion de un WebSocket; se reintenta en %.0f s",
+                DB_RETRY_SECONDS,
+                exc_info=True,
+            )
+            expires_at = datetime.now(UTC) + timedelta(seconds=DB_RETRY_SECONDS)
+            continue
+
+        if next_expiry is None:
+            await sessions.close_policy_violation(websocket, SESSION_REQUIRED_DETAIL)
+            return
+        expires_at = next_expiry
 
 
-def _reject(code: WSCloseCode, reason: str) -> WebSocketException:
-    return WebSocketException(code=code, reason=reason)
+async def get_current_user_ws(
+    websocket: WebSocket, settings: SettingsDep, open_service: AuthServiceFactoryDep
+) -> AsyncIterator[AuthenticatedUser]:
+    """Usuario de la sesion de la cookie, o conexion cerrada con 1008.
 
-
-def _extract_token(websocket: WebSocket) -> str:
-    """El token del handshake, por header (RFC 6750 2.1) o query (2.3).
-
-    El header queda para los clientes que pueden mandarlo (scripts, tests,
-    herramientas); el query param, para el navegador. Mandarlo por los dos
-    medios a la vez se rechaza: RFC 6750 seccion 2 dice que el cliente NO DEBE
-    usar mas de uno, y aceptarlo obligaria a elegir cual vale.
+    Es una dependency con `yield` para que el vigilante y el registro de la
+    conexion vivan exactamente lo que vive el endpoint.
     """
-    header = websocket.headers.get("authorization")
-    query_tokens = websocket.query_params.getlist(ACCESS_TOKEN_QUERY_PARAM)
+    # Cross-Site WebSocket Hijacking: el handshake no pasa por CORS y el
+    # navegador manda la cookie aunque la pagina sea de otro sitio. El header
+    # Origin lo pone el navegador y una pagina no lo puede falsificar. Un
+    # cliente sin navegador si puede, pero ese necesita la cookie igual.
+    if websocket.headers.get("origin") != settings.allowed_origin:
+        raise _reject(ORIGIN_NOT_ALLOWED_REASON)
 
-    if header is not None and query_tokens:
-        raise _reject(WSCloseCode.POLICY_VIOLATION, "El token debe viajar por un solo medio")
+    raw = websocket.cookies.get(settings.session_cookie_name)
+    if not raw:
+        raise _reject(SESSION_REQUIRED_DETAIL)
 
-    if header is not None:
-        scheme, token = get_authorization_scheme_param(header)
-        if scheme.lower() != "bearer" or not token:
-            raise _reject(WSCloseCode.POLICY_VIOLATION, "Token invalido")
-        return token
-
-    if len(query_tokens) > 1:
-        raise _reject(WSCloseCode.POLICY_VIOLATION, "El token debe viajar por un solo medio")
-    if not query_tokens or not query_tokens[0]:
-        raise _reject(WSCloseCode.POLICY_VIOLATION, "Falta el token de acceso")
-    return query_tokens[0]
-
-
-async def _close_when_expired(websocket: WebSocket, expires_at: float) -> None:
-    """Cierra con TOKEN_EXPIRED cuando vence el access token.
-
-    REST revalida el token en cada request; un WebSocket vive horas con un
-    solo handshake. Sin esto, una sesion vencida (o un token robado) seguiria
-    recibiendo datos indefinidamente. El cliente reacciona igual que ante un
-    401 de REST: renueva con el refresh token y reconecta.
-    """
-    await asyncio.sleep(max(0.0, expires_at - time.time()))
-    # Si la conexion ya se cerro, no hay nada que hacer. Son dos casos: el
-    # servidor ya mando su cierre (RuntimeError de Starlette) o el cliente se
-    # fue sin que el endpoint se enterara todavia, p. ej. uno que solo publica
-    # y no lee (WebSocketDisconnect). Sin suprimir el segundo, la tarea muere
-    # con una excepcion que nadie recoge y asyncio la reporta en el log.
-    with contextlib.suppress(RuntimeError, WebSocketDisconnect):
-        await websocket.close(code=WSCloseCode.TOKEN_EXPIRED, reason="El token expiro")
-
-
-async def get_current_user_ws(websocket: WebSocket) -> AsyncIterator[TokenUser]:
-    """Identidad detras del access token del handshake, o conexion cerrada.
-
-    El rechazo se informa con codigos de cierre, y ademas se vigila el
-    vencimiento mientras la conexion siga abierta.
-
-    Es una dependency con `yield` para que el vigilante de vencimiento viva
-    exactamente lo que vive el endpoint.
-    """
-    token = _extract_token(websocket)
+    def resolve() -> tuple[AuthenticatedUser, datetime | None]:
+        with open_service() as service:
+            now = datetime.now(UTC)
+            user = service.resolve(raw, now)
+            return user, service.session_deadline(user.session_id, now)
 
     try:
-        claims = decode_access_token(token)
-    except ExpiredTokenError as error:
-        # Unico caso recuperable: el cliente puede renovar y reconectar.
-        raise _reject(WSCloseCode.TOKEN_EXPIRED, "El token expiro") from error
-    except TokenError as error:
-        # Firma invalida, malformado, o un refresh usado como access.
-        raise _reject(WSCloseCode.POLICY_VIOLATION, "Token invalido") from error
+        user, expires_at = await anyio.to_thread.run_sync(resolve)
+    except SessionRequiredError:
+        raise _reject(SESSION_REQUIRED_DETAIL) from None
+    if expires_at is None:
+        # Se cerro entre las dos consultas (un logout en otra pestana).
+        raise _reject(SESSION_REQUIRED_DETAIL)
 
+    # Carrera aceptada: un logout que llega mientras corre resolve() (unos
+    # milisegundos) no encuentra esta conexion en el registro. La cierra
+    # igual el vigilante al despertar, como tarde al vencer la inactividad.
+    sessions.register(user.session_id, websocket)
     watchdog = asyncio.create_task(
-        _close_when_expired(websocket, claims["exp"]), name="ws-token-expiry"
+        _watch_session(websocket, user.session_id, expires_at, open_service),
+        name="ws-session-watchdog",
     )
     try:
-        yield TokenUser(username=claims["sub"])
+        yield user
     finally:
         watchdog.cancel()
+        sessions.unregister(user.session_id, websocket)
 
 
 # Mismo criterio que CurrentUser en domains/auth/dependencies.py: proteger un
 # WebSocket es una anotacion.
-CurrentUserWS = Annotated[TokenUser, Depends(get_current_user_ws)]
+CurrentUserWS = Annotated[AuthenticatedUser, Depends(get_current_user_ws)]

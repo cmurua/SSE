@@ -15,13 +15,12 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.composition import ReactorRuntime
-from app.core.security import create_access_token
 from app.domains.reactor_state.router import get_reactor_state_service
 from app.main import app
 from app.mqtt.schemas import SermoSignal
 from app.websocket.manager import manager
 from tests.domains.reactor_state.test_service import build_service
-from tests.sessions import session_headers
+from tests.sessions import session_headers, websocket_headers
 
 URL = "/api/v1/reactor-state"
 WS_URL = f"{URL}/ws"
@@ -134,7 +133,7 @@ def test_aparece_protegido_en_el_openapi(client: TestClient):
 
 
 @pytest.fixture
-def live(monkeypatch):
+def live(monkeypatch, fake_sessions):
     service, _, acquisition = build_service()
     runtime = ReactorRuntime(state_service=service, acquisition=acquisition, subscriber=None)
     monkeypatch.setattr(main, "build_reactor_runtime", lambda settings: runtime)
@@ -142,10 +141,6 @@ def live(monkeypatch):
         yield client, service
 
 
-def ws_url(username: str = "jperez") -> str:
-    # Como lo hace el navegador: el token en el query param. El WebSocket
-    # sigue con el access token hasta la tarea 1.9.
-    return f"{WS_URL}?access_token={create_access_token(username)}"
 
 
 def receive(ws, timeout: float = 2.0) -> dict:
@@ -171,7 +166,7 @@ def test_al_conectarse_recibe_el_estado_actual_de_inmediato(live):
     client, service = live
     client.portal.call(service.apply_signal, SermoSignal(sermo=True))
 
-    with client.websocket_connect(ws_url()) as ws:
+    with client.websocket_connect(WS_URL, headers=websocket_headers()) as ws:
         event = receive(ws)
 
     assert event["type"] == "state_changed"
@@ -185,8 +180,8 @@ def test_dos_clientes_reciben_el_mismo_state_changed_al_arrancar(live):
     client, service = live
 
     with (
-        client.websocket_connect(ws_url("jperez")) as a,
-        client.websocket_connect(ws_url("mgomez")) as b,
+        client.websocket_connect(WS_URL, headers=websocket_headers("jperez")) as a,
+        client.websocket_connect(WS_URL, headers=websocket_headers("mgomez")) as b,
     ):
         assert receive(a)["data"]["sermo"] is False
         assert receive(b)["data"]["sermo"] is False
@@ -206,7 +201,7 @@ def test_publica_cada_transicion_y_no_las_repeticiones(live):
     # cambio: si se publicara, el cliente veria eventos sin que pase nada.
     client, service = live
 
-    with client.websocket_connect(ws_url()) as ws:
+    with client.websocket_connect(WS_URL, headers=websocket_headers()) as ws:
         receive(ws)
         for sermo in (True, True, False):
             client.portal.call(service.apply_signal, SermoSignal(sermo=sermo))
@@ -226,7 +221,7 @@ def test_publica_si_se_pierde_la_senal(live):
     client.portal.call(service.apply_signal, SermoSignal(sermo=True))
     client.portal.call(service.set_source_connected, True)
 
-    with client.websocket_connect(ws_url()) as ws:
+    with client.websocket_connect(WS_URL, headers=websocket_headers()) as ws:
         assert receive(ws)["data"]["source_connected"] is True
 
         client.portal.call(service.set_source_connected, False)
@@ -242,7 +237,7 @@ def test_el_evento_tiene_exactamente_la_forma_documentada(live):
     que cambiar tambien el documento y el frontend."""
     client, _ = live
 
-    with client.websocket_connect(ws_url()) as ws:
+    with client.websocket_connect(WS_URL, headers=websocket_headers()) as ws:
         event = receive(ws)
 
     assert set(event) == {"type", "data"}
@@ -258,7 +253,7 @@ def test_el_evento_tiene_exactamente_la_forma_documentada(live):
 def test_al_irse_el_cliente_deja_de_estar_suscripto(live):
     client, service = live
 
-    with client.websocket_connect(ws_url()) as ws:
+    with client.websocket_connect(WS_URL, headers=websocket_headers()) as ws:
         receive(ws)
         assert manager.subscriber_count("reactor.state") == 1
 

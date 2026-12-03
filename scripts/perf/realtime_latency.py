@@ -13,6 +13,11 @@ en la base, el reparto y la red: es una cota superior de "desde el INSERT".
 Requisitos: el backend levantado y el reactor operando (scripts/mqtt/fpga.py
 start); si no, el servidor cierra con 4409 y el script lo informa.
 
+Se autentica como el navegador: abre una sesion de desarrollo
+(scripts/dev/dev_session.py) y manda su cookie y el header Origin del SSE en
+cada handshake. Como los WebSocket no cuentan como actividad, una medicion
+que dure mas de SESSION_IDLE_MINUTES en total termina cortada con 1008.
+
 Supone que el reloj de este proceso y el del backend son el mismo: corre en el
 contenedor del backend, en la misma maquina. Medir desde otra maquina exige
 relojes sincronizados (NTP).
@@ -25,12 +30,16 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
 import statistics
 import sys
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
+
+# La sesion se abre con el mismo codigo que scripts/dev/dev_session.py.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dev"))
+from dev_session import create_dev_session
 
 # Mismo limite que el RNF01.
 LIMIT_MS = 2000.0
@@ -65,12 +74,18 @@ class Barrier:
             self.ready.set()
 
 
-async def run_client(url: str, variables: list[str], barrier: Barrier, result: ClientResult) -> None:
+async def run_client(
+    url: str,
+    handshake: dict,
+    variables: list[str],
+    barrier: Barrier,
+    result: ClientResult,
+) -> None:
     import websockets
 
     arrived = False
     try:
-        async with websockets.connect(url, max_queue=None) as ws:
+        async with websockets.connect(url, max_queue=None, **handshake) as ws:
             await ws.send(json.dumps({"type": "subscribe", "variables": variables}))
             barrier.arrived()
             arrived = True
@@ -105,11 +120,13 @@ def percentile(values: list[float], q: float) -> float:
     return ordered[index]
 
 
-async def measure(base_url: str, token: str, clients: int, seconds: int, variables: list[str]):
-    url = f"{base_url}/realtime/ws?access_token={token}"
+async def measure(base_url: str, handshake: dict, clients: int, seconds: int, variables: list[str]):
+    url = f"{base_url}/realtime/ws"
     barrier = Barrier(clients)
     results = [ClientResult() for _ in range(clients)]
-    tasks = [asyncio.create_task(run_client(url, variables, barrier, r)) for r in results]
+    tasks = [
+        asyncio.create_task(run_client(url, handshake, variables, barrier, r)) for r in results
+    ]
 
     await barrier.ready.wait()
     barrier.start = time.time()
@@ -157,18 +174,27 @@ def main() -> int:
     counts = [int(c) for c in args.clients.split(",")]
     variables = [v for v in args.variables.split(",") if v]
 
-    os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "120")
-    from app.core.security import create_access_token
+    from app.config.settings import get_settings
 
-    token = create_access_token("perf-realtime-latency")
+    settings = get_settings()
+    cookie = create_dev_session("perf-realtime-latency", hours=2)
+    # Lo que manda un navegador en el SPA: sin el Origin del SSE, el backend
+    # rechaza el handshake (Cross-Site WebSocket Hijacking).
+    handshake = {
+        "origin": settings.allowed_origin,
+        "additional_headers": {"Cookie": f"{settings.session_cookie_name}={cookie}"},
+    }
 
     rows = []
     for count in counts:
         print(f"Midiendo con {count} cliente(s) durante {args.seconds} s...", file=sys.stderr)
-        results = asyncio.run(measure(args.base_url, token, count, args.seconds, variables))
+        results = asyncio.run(measure(args.base_url, handshake, count, args.seconds, variables))
         rows.append(report(count, results))
         if 4409 in rows[-1]["close_codes"]:
             print("El servidor cerro con 4409: el reactor no esta operando.", file=sys.stderr)
+            break
+        if 1008 in rows[-1]["close_codes"]:
+            print("El servidor cerro con 1008: la sesion se rechazo o vencio.", file=sys.stderr)
             break
 
     if args.json:

@@ -16,39 +16,6 @@ class OperationNotFoundError(DomainError):
     """La operacion no existe o sigue abierta: para historicos es lo mismo."""
 
 
-# --- Tokens -----------------------------------------------------------------
-# Jerarquia propia para no filtrar las excepciones de PyJWT al resto del
-# backend: quien valida un token no deberia tener que importar `jwt` ni saber
-# que libreria se usa. Ademas permite que un handler HTTP capture TokenError y
-# responda 401 sin enumerar cada caso.
-
-
-class TokenError(DomainError):
-    """Cualquier problema al validar un token propio."""
-
-
-class ExpiredTokenError(TokenError):
-    """El token era valido pero su `exp` ya paso.
-
-    Se distingue del resto a proposito: es el unico caso en el que al cliente
-    le sirve reintentar, renovando con el refresh token (ver el ciclo de
-    renovacion de services/api/httpClient.ts en el frontend).
-    """
-
-
-class InvalidTokenError(TokenError):
-    """Firma incorrecta, token malformado o sin los claims minimos."""
-
-
-class WrongTokenTypeError(TokenError):
-    """El token es valido, pero no es del tipo que el llamador esperaba.
-
-    Que un refresh token no sirva para autenticar una request REST es una
-    garantia de seguridad, no un detalle: el refresh vive dias y suele viajar
-    y guardarse distinto que el access, que dura minutos.
-    """
-
-
 # --- CAS --------------------------------------------------------------------
 
 
@@ -83,7 +50,7 @@ async def websocket_exception_handler(websocket: WebSocket, exc: WebSocketExcept
     conexion todavia no se acepto -- el caso de una dependency que rechaza el
     handshake, como get_current_user_ws() -- el servidor responde HTTP 403 y el
     codigo se pierde: el navegador solo ve un 1006 y no puede distinguir
-    "token vencido" de "servidor caido".
+    "sesion vencida" de "servidor caido".
 
     Por eso se acepta y se cierra en el acto. El cliente no llega a recibir
     ningun dato -- el endpoint nunca corrio y no hay suscripcion -- pero si el

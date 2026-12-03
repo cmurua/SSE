@@ -106,7 +106,7 @@ class AuthService:
         if user_session is None:
             raise SessionRequiredError("La sesion no existe")
 
-        if now >= user_session.expires_at or now - user_session.last_seen_at > self._idle_timeout:
+        if self._is_expired(user_session, now):
             self._sessions.delete(session_hash)
             raise SessionRequiredError("La sesion vencio")
 
@@ -115,9 +115,52 @@ class AuthService:
 
         return _to_user(user_session)
 
-    def end_session(self, raw: str) -> None:
-        """Borra la sesion de esta cookie, si existe."""
-        self._sessions.delete(hash_secret(raw))
+    def session_deadline(self, session_id: str, now: datetime) -> datetime | None:
+        """Cuando vence la sesion si nadie la usa, o None si ya no vale.
+
+        Es lo que consulta el vigilante de cada WebSocket. A diferencia de
+        resolve(), NO cuenta como actividad: si contara, un WebSocket abierto
+        mantendria viva la sesion hasta su vida maxima, aunque la persona se
+        haya ido. Solo la extiende el uso de REST.
+
+        Una sesion vencida se borra, igual que en resolve().
+        """
+        user_session = self._sessions.get(session_id)
+        if user_session is None:
+            return None
+        if self._is_expired(user_session, now):
+            self._sessions.delete(session_id)
+            return None
+        return min(user_session.expires_at, user_session.last_seen_at + self._idle_timeout)
+
+    def end_session(self, raw: str) -> str:
+        """Borra la sesion de esta cookie, si existe. Idempotente.
+
+        Devuelve el id de la sesion (exista o no la fila), para cortar sus
+        WebSockets.
+        """
+        session_id = hash_secret(raw)
+        if self._sessions.delete(session_id):
+            logger.info("Sesion cerrada por logout")
+        return session_id
+
+    def end_session_by_ticket(self, ticket: str) -> str | None:
+        """Single Logout: borra la sesion que se abrio con este ticket.
+
+        Devuelve el id de la sesion borrada, o None si no habia ninguna (ya
+        cerrada, vencida, o un ticket que no es de este sistema).
+        """
+        user_session = self._sessions.delete_by_ticket_hash(hash_secret(ticket))
+        if user_session is None:
+            return None
+        logger.info("Sesion de %s cerrada por Single Logout", user_session.user_id)
+        return user_session.id
+
+    def _is_expired(self, user_session: UserSession, now: datetime) -> bool:
+        return (
+            now >= user_session.expires_at
+            or now - user_session.last_seen_at > self._idle_timeout
+        )
 
 
 def _to_user(user_session: UserSession) -> AuthenticatedUser:
