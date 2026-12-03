@@ -80,13 +80,19 @@ class SessionRepository:
         self._db.commit()
         return result.rowcount > 0
 
-    def delete(self, session_hash: str) -> bool:
-        """Borra la sesion. Devuelve False si no existia (logout idempotente)."""
-        result = self._db.execute(
-            delete(UserSession).where(UserSession.id == session_hash)
+    def delete(self, session_hash: str) -> str | None:
+        """Borra la sesion y devuelve su `user_id` (para la auditoria del logout).
+
+        None si no existia: el logout es idempotente. Lee y borra en la misma
+        sentencia (RETURNING), asi no hay ventana entre las dos.
+        """
+        user_id = self._db.scalar(
+            delete(UserSession)
+            .where(UserSession.id == session_hash)
+            .returning(UserSession.user_id)
         )
         self._db.commit()
-        return result.rowcount > 0
+        return user_id
 
     def delete_by_ticket_hash(self, ticket_hash: str) -> UserSession | None:
         """Borra la sesion creada con ese ticket (Single Logout) y la devuelve.

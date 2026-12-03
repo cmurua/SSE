@@ -1,14 +1,18 @@
 # AuthService contra Postgres (ver tests/conftest.py): apertura de la sesion
-# con el ticket, resolucion de la cookie y vencimientos. CAS se reemplaza con
-# FakeTicketValidator.
+# con el ticket, resolucion de la cookie, vencimientos y la auditoria de cada
+# acceso. CAS se reemplaza con FakeTicketValidator.
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.config.settings import Settings, get_settings
 from app.core.exceptions import CasUnavailableError, SessionRequiredError
+from app.domains.audit.models import AuditLog
+from app.domains.audit.repository import AuditRepository
+from app.domains.audit.service import AuditService
 from app.domains.auth.cas import CasIdentity, FakeTicketValidator
 from app.domains.auth.models import UserSession
 from app.domains.auth.repository import SessionRepository
@@ -35,12 +39,24 @@ def make_service(
     db_session: Session, settings: Settings, tickets: dict | None = None
 ) -> AuthService:
     validator = FakeTicketValidator(tickets or {})
-    return AuthService(validator, SessionRepository(db_session), settings)
+    return AuthService(
+        validator, SessionRepository(db_session), AuditService(AuditRepository(db_session)),
+        settings,
+    )
 
 
 def rows(db_session: Session) -> list[UserSession]:
     db_session.expire_all()
     return list(db_session.scalars(select(UserSession)))
+
+
+def audit_rows(db_session: Session) -> list[tuple]:
+    """(user, ip, action, result, detail) de cada entrada, en orden."""
+    db_session.expire_all()
+    return [
+        (row.user, row.ip_address, row.action, row.result, row.detail)
+        for row in db_session.scalars(select(AuditLog).order_by(AuditLog.id))
+    ]
 
 
 def add_session(
@@ -131,7 +147,10 @@ async def test_si_cas_valida_dos_veces_el_mismo_ticket_la_segunda_se_rechaza(
         async def validate(self, ticket: str) -> CasIdentity:
             return JPEREZ
 
-    service = AuthService(SiempreValido(), SessionRepository(db_session), settings)
+    service = AuthService(
+        SiempreValido(), SessionRepository(db_session), AuditService(AuditRepository(db_session)),
+        settings,
+    )
     await service.login_with_ticket(TICKET, "10.0.0.7")
 
     with pytest.raises(SessionRequiredError):
@@ -273,7 +292,7 @@ def test_single_logout_borra_solo_la_sesion_abierta_con_ese_ticket(db_session, s
     add_session(db_session, "cookie-2", ticket="ST-2")
     service = make_service(db_session, settings)
 
-    session_id = service.end_session_by_ticket("ST-1")
+    session_id = service.end_session_by_ticket("ST-1", "10.0.0.9")
 
     assert session_id == hash_secret("cookie-1")
     assert [row.id for row in rows(db_session)] == [hash_secret("cookie-2")]
@@ -283,8 +302,159 @@ def test_single_logout_de_un_ticket_sin_sesion_no_borra_nada(db_session, setting
     add_session(db_session, ticket="ST-1")
     service = make_service(db_session, settings)
 
-    assert service.end_session_by_ticket("ST-desconocido") is None
+    assert service.end_session_by_ticket("ST-desconocido", "10.0.0.9") is None
     assert len(rows(db_session)) == 1
+
+
+# --- logout ------------------------------------------------------------------
+
+
+def test_logout_borra_la_sesion_y_devuelve_su_id(db_session, settings):
+    add_session(db_session)
+    add_session(db_session, "cookie-2", ticket="ST-2")
+
+    session_id = make_service(db_session, settings).logout("cookie-1", "10.0.0.7")
+
+    assert session_id == hash_secret("cookie-1")
+    assert [row.id for row in rows(db_session)] == [hash_secret("cookie-2")]
+
+
+def test_logout_sin_cookie_no_devuelve_sesion(db_session, settings):
+    assert make_service(db_session, settings).logout(None, "10.0.0.7") is None
+
+
+# --- auditoria (CU01, RNF03) --------------------------------------------------
+
+
+async def test_login_exitoso_queda_auditado_con_el_id_de_cas(db_session, settings):
+    service = make_service(db_session, settings, {TICKET: JPEREZ})
+
+    await service.login_with_ticket(TICKET, "10.0.0.7")
+
+    assert audit_rows(db_session) == [("5f1a2b3c", "10.0.0.7", "login", "success", None)]
+
+
+async def test_ticket_rechazado_queda_auditado_sin_usuario(db_session, settings):
+    service = make_service(db_session, settings)
+
+    with pytest.raises(SessionRequiredError):
+        await service.login_with_ticket("ST-desconocido", "10.0.0.7")
+
+    assert audit_rows(db_session) == [
+        (None, "10.0.0.7", "login", "failure", "invalid_ticket")
+    ]
+
+
+async def test_ticket_reutilizado_queda_auditado_como_invalido(db_session, settings):
+    class SiempreValido:
+        async def validate(self, ticket: str) -> CasIdentity:
+            return JPEREZ
+
+    service = AuthService(
+        SiempreValido(), SessionRepository(db_session), AuditService(AuditRepository(db_session)),
+        settings,
+    )
+    await service.login_with_ticket(TICKET, "10.0.0.7")
+
+    with pytest.raises(SessionRequiredError):
+        await service.login_with_ticket(TICKET, "10.0.0.8")
+
+    assert audit_rows(db_session) == [
+        ("5f1a2b3c", "10.0.0.7", "login", "success", None),
+        (None, "10.0.0.8", "login", "failure", "invalid_ticket"),
+    ]
+
+
+async def test_cas_caido_queda_auditado_sin_usuario(db_session, settings):
+    service = make_service(db_session, settings, {TICKET: CasUnavailableError("timeout")})
+
+    with pytest.raises(CasUnavailableError):
+        await service.login_with_ticket(TICKET, "10.0.0.7")
+
+    assert audit_rows(db_session) == [
+        (None, "10.0.0.7", "login", "failure", "cas_unavailable")
+    ]
+
+
+def test_logout_queda_auditado_con_el_usuario_de_la_sesion(db_session, settings):
+    add_session(db_session)
+
+    make_service(db_session, settings).logout("cookie-1", "10.0.0.7")
+
+    assert audit_rows(db_session) == [("5f1a2b3c", "10.0.0.7", "logout", "success", None)]
+
+
+@pytest.mark.parametrize("raw", [None, "cookie-vencida"], ids=["sin-cookie", "sin-sesion"])
+def test_logout_sin_sesion_queda_auditado_sin_usuario(db_session, settings, raw):
+    make_service(db_session, settings).logout(raw, "10.0.0.7")
+
+    assert audit_rows(db_session) == [(None, "10.0.0.7", "logout", "success", None)]
+
+
+def test_single_logout_queda_auditado_con_el_usuario_de_la_sesion(db_session, settings):
+    add_session(db_session, ticket="ST-1")
+
+    make_service(db_session, settings).end_session_by_ticket("ST-1", "10.0.0.9")
+
+    assert audit_rows(db_session) == [("5f1a2b3c", "10.0.0.9", "slo", "success", None)]
+
+
+def test_single_logout_sin_sesion_no_se_audita(db_session, settings):
+    """Un aviso por un ticket ajeno, o repetido por CAS, no cerro nada."""
+    make_service(db_session, settings).end_session_by_ticket("ST-desconocido", "10.0.0.9")
+
+    assert audit_rows(db_session) == []
+
+
+def test_reemplazar_la_sesion_en_un_login_no_es_un_logout(db_session, settings):
+    add_session(db_session)
+
+    make_service(db_session, settings).end_session("cookie-1")
+
+    assert rows(db_session) == []
+    assert audit_rows(db_session) == []
+
+
+async def test_la_auditoria_no_guarda_tickets_cookies_ni_ids_de_sesion(db_session, settings):
+    service = make_service(
+        db_session, settings, {"ST-ok": JPEREZ, "ST-caido": CasUnavailableError("ST-caido")}
+    )
+    raw = await service.login_with_ticket("ST-ok", "10.0.0.7")
+    with pytest.raises(SessionRequiredError):
+        await service.login_with_ticket("ST-malo", "10.0.0.7")
+    with pytest.raises(CasUnavailableError):
+        await service.login_with_ticket("ST-caido", "10.0.0.7")
+    service.logout(raw, "10.0.0.7")
+    add_session(db_session, "cookie-slo", ticket="ST-slo")
+    service.end_session_by_ticket("ST-slo", "10.0.0.9")
+
+    secrets_ = {"ST-ok", "ST-malo", "ST-caido", "ST-slo", raw, "cookie-slo"}
+    secrets_ |= {hash_secret(value) for value in set(secrets_)}
+    stored = [value for row in audit_rows(db_session) for value in row if value]
+    assert len(audit_rows(db_session)) == 5
+    assert not [value for value in stored if any(secret in value for secret in secrets_)]
+
+
+async def test_si_falla_la_auditoria_el_login_y_el_logout_siguen(
+    db_session, settings, monkeypatch, caplog
+):
+    def falla(*args, **kwargs):
+        raise OperationalError("INSERT INTO audit_logs", {}, Exception("base caida"))
+
+    monkeypatch.setattr(AuditRepository, "add", falla)
+    service = make_service(db_session, settings, {TICKET: JPEREZ})
+
+    raw = await service.login_with_ticket(TICKET, "10.0.0.7")
+    assert [row.id for row in rows(db_session)] == [hash_secret(raw)]
+
+    service.logout(raw, "10.0.0.7")
+    assert rows(db_session) == []
+
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert [r.getMessage() for r in errors] == [
+        "No se pudo registrar en la auditoria: login (success) de 5f1a2b3c",
+        "No se pudo registrar en la auditoria: logout (success) de 5f1a2b3c",
+    ]
 
 
 # --- session_deadline (vigilante de los WebSocket) ---------------------------

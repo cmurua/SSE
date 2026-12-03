@@ -134,3 +134,30 @@ que se descarto. Sus migraciones las borran: `login_attempts` en la tarea
 ## audit_logs
 Trazabilidad (RNF03): accesos, errores, exportaciones, consultas,
 conexiones WebSocket.
+
+id, user, ip_address, action, result, detail, created_at.
+
+Hoy se registran los accesos (CU01, tarea 1.10) y las exportaciones
+(tarea 5.8):
+
+| action | result | user | detail | Cuando |
+|---|---|---|---|---|
+| `login` | `success` | `_id` de CAS | — | CAS valido el ticket y se abrio la sesion |
+| `login` | `failure` | NULL | `invalid_ticket` | CAS rechazo el ticket, o ya se habia usado |
+| `login` | `failure` | NULL | `cas_unavailable` | CAS no respondio |
+| `logout` | `success` | `_id`, o NULL sin sesion | — | `GET /auth/logout` |
+| `slo` | `success` | `_id` | — | Single Logout que cerro una sesion |
+| `export` | `success` | `_id` | JSON de la exportacion | PNG o CSV |
+
+- Las contrasenas incorrectas no aparecen: ocurren en CAS y el SSE no
+  las ve.
+- Nunca se guardan tickets, valores de cookie ni ids de sesion.
+- La IP es la de `request.client.host`. En el Single Logout es la del
+  servidor de CAS, que es quien manda el aviso. Detras de nginx, uvicorn
+  tiene que correr con `--proxy-headers --forwarded-allow-ips=<ip de
+  nginx>`; si no, todas las filas tendrian la IP de nginx.
+- Si la escritura de un acceso falla, el login o el logout siguen y el
+  error queda en el log de la aplicacion. Una exportacion, en cambio, no
+  se entrega sin su constancia.
+- Reemplazar la sesion anterior del navegador al hacer login no cuenta
+  como `logout`: no lo pidio la persona.

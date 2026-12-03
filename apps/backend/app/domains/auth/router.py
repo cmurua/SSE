@@ -19,6 +19,9 @@
 # Cerrar una sesion corta tambien sus WebSockets (app/websocket/sessions.py):
 # un WebSocket solo se autentica en el handshake.
 #
+# El login (exitoso o no), el logout y el Single Logout quedan en
+# `audit_logs` con la IP de get_client_ip(); lo escribe AuthService.
+#
 # No hay roles ni lista de usuarios (ADR 0003): puede entrar toda persona que
 # CAS autentique.
 import logging
@@ -218,7 +221,7 @@ def me(user: CurrentUser) -> AuthenticatedUser:
     },
 )
 async def single_logout(
-    request: Request, service: AuthServiceDep, settings: SettingsDep
+    request: Request, service: AuthServiceDep, settings: SettingsDep, ip: ClientIp
 ) -> Response:
     """Single Logout: CAS avisa que se cerro la sesion abierta con un ticket.
 
@@ -228,6 +231,9 @@ async def single_logout(
 
     El cuerpo se lee crudo y no con `Form()`: es un solo campo, y asi no hace
     falta python-multipart.
+
+    Queda en la auditoria (`slo`) solo si se cerro una sesion, con la IP del
+    servidor de CAS: el aviso no pasa por el navegador.
     """
     if not settings.cas_slo_enabled:
         return Response(status_code=status.HTTP_202_ACCEPTED)
@@ -244,7 +250,7 @@ async def single_logout(
     if not ticket:
         return Response(status_code=status.HTTP_202_ACCEPTED)
 
-    session_id = await run_in_threadpool(service.end_session_by_ticket, ticket)
+    session_id = await run_in_threadpool(service.end_session_by_ticket, ticket, ip)
     if session_id is None:
         return Response(status_code=status.HTTP_202_ACCEPTED)
     await close_session_sockets(session_id)
@@ -253,17 +259,19 @@ async def single_logout(
 
 @router.get("/logout", response_class=RedirectResponse, status_code=status.HTTP_302_FOUND)
 async def logout(
-    request: Request, service: AuthServiceDep, settings: SettingsDep
+    request: Request, service: AuthServiceDep, settings: SettingsDep, ip: ClientIp
 ) -> RedirectResponse:
     """Cierra la sesion del SSE y la de CAS. No exige sesion: es idempotente.
 
     Es una navegacion, no un fetch: el navegador tiene que llegar al /logout
     de CAS para que se borre la cookie de CAS. Si solo se cerrara la sesion
     del SSE, el proximo login entraria directo, sin pedir la contrasena.
+
+    Queda en la auditoria (`logout`) aun sin sesion, sin usuario.
     """
     raw = request.cookies.get(settings.session_cookie_name)
-    if raw:
-        session_id = await run_in_threadpool(service.end_session, raw)
+    session_id = await run_in_threadpool(service.logout, raw, ip)
+    if session_id is not None:
         await close_session_sockets(session_id)
 
     response = _redirect(cas_logout_url(settings))
