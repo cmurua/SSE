@@ -6,8 +6,11 @@
 # tests/domains/auth/.
 #
 # Uso: pedir el fixture `fake_sessions` (tests/conftest.py) y mandar
-# `headers=session_headers()` en cada request.
-from datetime import datetime
+# `headers=session_headers()` en cada request, o `headers=websocket_headers()`
+# al abrir un WebSocket.
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime, timedelta
 
 from app.config.settings import get_settings
 from app.core.exceptions import SessionRequiredError
@@ -31,6 +34,19 @@ def session_headers(user_id: str = "jperez") -> dict[str, str]:
     return {**AJAX_HEADERS, "Cookie": f"{cookie_name}={TEST_SESSION_PREFIX}{user_id}"}
 
 
+def websocket_headers(user_id: str = "jperez") -> dict[str, str]:
+    """Headers del handshake WebSocket de un navegador en el SPA.
+
+    El navegador manda la cookie y el Origin solo; el backend exige los dos
+    (ver app/websocket/dependencies.py).
+    """
+    return {**session_headers(user_id), "Origin": get_settings().allowed_origin}
+
+
+# Id de sesion (lo que en la base es el sha256 de la cookie) de cada usuario.
+SESSION_ID_PREFIX = "hash-de-"
+
+
 class StubAuthService:
     """Reemplazo de AuthService que acepta solo las cookies de session_headers()."""
 
@@ -39,9 +55,21 @@ class StubAuthService:
             raise SessionRequiredError("La sesion no existe")
         user_id = raw.removeprefix(TEST_SESSION_PREFIX)
         return AuthenticatedUser(
-            session_id=f"hash-de-{user_id}",
+            session_id=f"{SESSION_ID_PREFIX}{user_id}",
             id=user_id,
             names=None,
             last_names=None,
             full_name=user_id,
         )
+
+    def session_deadline(self, session_id: str, now: datetime) -> datetime | None:
+        # Mas de lo que dura cualquier test: el vigilante no llega a cerrar.
+        if not session_id.startswith(SESSION_ID_PREFIX):
+            return None
+        return now + timedelta(hours=1)
+
+
+@contextmanager
+def open_stub_service() -> Iterator[StubAuthService]:
+    """Reemplazo de la fabrica de get_auth_service_factory(), la de los WebSocket."""
+    yield StubAuthService()

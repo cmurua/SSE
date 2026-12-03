@@ -11,10 +11,13 @@ from fastapi.testclient import TestClient
 from app.main import API_PREFIX, app
 from tests.sessions import AJAX_HEADERS
 
-# Los que abren la sesion: no pueden exigirla.
+# Los que abren o cierran la sesion: no pueden exigirla. El POST de
+# /validate es el Single Logout, que manda CAS y no el navegador.
 PUBLIC = {
     ("GET", f"{API_PREFIX}/auth/login"),
     ("GET", f"{API_PREFIX}/auth/validate"),
+    ("POST", f"{API_PREFIX}/auth/validate"),
+    ("GET", f"{API_PREFIX}/auth/logout"),
 }
 
 

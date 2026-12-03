@@ -24,54 +24,77 @@ unico mensaje del cliente, `subscribe`, para elegir que variables recibir
 
 ## Autenticacion
 
-> **En transicion.** El ADR 0003 reemplaza al ADR 0005: el WebSocket va a
-> autenticarse con la cookie de sesion `sse_session`, que el navegador manda
-> solo en el handshake, y con el chequeo del header `Origin`. Desaparecen el
-> token en la URL y el cierre `4401`: sin sesion, sesion vencida u origen
-> ajeno cierran con `1008`. Esta seccion describe el mecanismo con JWT que
-> todavia corre en el codigo; se reescribe en la tarea 1.9.
+Todo WebSocket exige la misma sesion que REST: la **sesion de servidor**
+iniciada con CAS (ver `docs/decisions/0003-autenticacion-con-cas.md`). El
+ADR 0005, que describia el access token JWT, quedo reemplazado.
 
-Todo WebSocket exige la misma sesion que REST: el **access token** JWT. El
-porque de cada decision esta en `docs/decisions/0005-autenticacion-websocket.md`.
+### Que se exige en el handshake
 
-### Como viaja el token
-
-Por **uno solo** de estos medios (RFC 6750):
-
-| Medio | Para quien | Ejemplo |
+| Header | Quien lo pone | Que se valida |
 |---|---|---|
-| Query param `access_token` | Navegador (la API `WebSocket` no admite headers) | `new WebSocket(\`${base}/api/v1/reactor-state/ws?access_token=${token}\`)` |
-| Header `Authorization: Bearer` | Clientes que pueden mandar headers (scripts, tests) | `Authorization: Bearer eyJ...` |
+| `Cookie: sse_session=...` | El navegador, solo | Que sea una sesion abierta y no vencida (la misma regla que REST) |
+| `Origin` | El navegador, solo | Que sea exactamente el origen del SSE (`scheme://host[:puerto]` de `CAS_SERVICE_URL`) |
 
-Mandarlo por los dos medios a la vez, o repetir el query param, se rechaza.
-Un refresh token no sirve.
+El cliente del navegador no hace nada especial:
+``new WebSocket(`${base}/api/v1/reactor-state/ws`)`` desde el SPA ya manda
+los dos. No hay token en la URL ni header `Authorization`.
 
-El token se valida **antes** de suscribir al cliente: una conexion rechazada
-no recibe ningun dato, solo el cierre.
+**Por que el `Origin`.** El handshake no pasa por CORS y el navegador manda
+la cookie aunque la pagina que abre el WebSocket sea de otro sitio
+(Cross-Site WebSocket Hijacking). El `Origin` lo pone el navegador y una
+pagina no lo puede cambiar, asi que comparandolo con el del SSE se descartan
+esas conexiones. Un cliente que no es un navegador (un script) tiene que
+mandarlo a mano; ver `scripts/perf/realtime_latency.py`.
+
+La sesion se valida **antes** de suscribir al cliente: una conexion
+rechazada no recibe ningun dato, solo el cierre.
 
 ### Codigos de cierre
 
 | Codigo | Significado | Que hace el cliente |
 |---|---|---|
-| `1008` | Falta el token, es invalido o es un refresh | No reintentar: volver al login |
-| `4401` | El token vencio (en el handshake o con la conexion abierta) | Renovar con `POST /auth/refresh` y reconectar con el token nuevo |
+| `1008` | Sin sesion, sesion vencida o revocada (logout, Single Logout), u origen no permitido. En el handshake o con la conexion abierta | No reintentar: volver al login (`GET /api/v1/auth/login?to=<ruta actual>`) |
 | `1013` | El cliente no consumia los mensajes a tiempo | Reconectar con backoff |
 | `4409` | Solo `realtime.samples`: el reactor no opera. Al conectarse con SERMO apagado, o al terminar la operacion | No reintentar en loop: esperar a que `reactor.state` informe `sermo: true` y reconectar |
 | `1006` | Corte sin cierre (red, servidor caido) | Reconectar con backoff |
+
+`1008` es el equivalente del 418 de REST. Reconectar sin pasar por CAS va a
+dar lo mismo, y si la sesion de CAS sigue abierta, el login vuelve solo, sin
+pedir la contrasena.
 
 El motivo (`reason`) acompana al codigo como texto para humanos; el cliente
 decide solo por el codigo. Definidos en `WSCloseCode`
 (`app/websocket/events.py`) y `WS_CLOSE_CODES` (`topics.ts`).
 
-**Vencimiento con la conexion abierta.** El servidor cierra con `4401` en el
-instante en que vence el access token con el que se abrio la conexion. Es el
-equivalente al 401 que REST devolveria en la siguiente request.
+### Cierre con la conexion abierta
+
+Un WebSocket se autentica una sola vez, en el handshake. Para que no siga
+recibiendo datos con una sesion que ya no vale, el servidor lo cierra con
+`1008`:
+
+- **Logout o Single Logout:** en el acto. `GET /auth/logout` y el
+  `POST /auth/validate` de CAS cierran todas las conexiones de esa sesion
+  (`close_session_sockets()` en `app/websocket/sessions.py`). Tambien un
+  login nuevo en el mismo navegador, que reemplaza a la sesion anterior.
+- **Vencimiento:** cada conexion tiene un vigilante que duerme hasta el
+  proximo vencimiento posible de su sesion (el absoluto o el de inactividad,
+  el que llegue antes). Al despertar vuelve a consultar, porque los requests
+  REST pudieron haberla extendido; si vencio, cierra.
+
+Tener un WebSocket abierto **no** cuenta como actividad: la inactividad la
+miden los requests REST. Si contara, una pestana abierta en tiempo real
+mantendria viva la sesion de alguien que se fue.
+
+El registro de conexiones por sesion vive en memoria del proceso. Vale
+porque el backend corre con un solo worker (ver `overview.md`, "Riesgos").
 
 ### Logs
 
-El token en la URL se enmascara en los logs de uvicorn
-(`access_token=[REDACTED]`, ver `app/config/logging.py`). Un proxy delante
-del backend tiene que hacer lo mismo en su propio log.
+La sesion viaja en una cookie, que no se loguea. Lo unico sensible que pasa
+por una URL es el ticket de CAS (`GET /auth/validate?ticket=...`), que se
+enmascara en los logs de uvicorn y httpx (`ticket=[REDACTED]`, ver
+`app/config/logging.py`). Un proxy delante del backend tiene que hacer lo
+mismo en su propio log.
 
 ## Eventos
 
@@ -154,7 +177,7 @@ que despues muestran los historicos de esa operacion.
 
 ### Ciclo de vida
 
-1. El cliente se conecta (con token, como cualquier WS).
+1. El cliente se conecta (con sesion, como cualquier WS).
    - Reactor detenido: el servidor cierra con **`4409`** sin enviar nada.
    - Reactor operando: el primer mensaje es `subscribed` con la operacion en
      curso, **ninguna variable elegida** y las que llegan siempre

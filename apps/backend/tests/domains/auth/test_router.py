@@ -1,7 +1,10 @@
-# GET /auth/login, GET /auth/validate y GET /auth/me de punta a punta: la
-# sesion se abre de verdad en Postgres (fixture `db_session`) y CAS se
-# reemplaza con FakeTicketValidator. Lo que se prueba es el contrato con el
-# navegador: a donde redirige cada caso y con que cookies.
+# Los endpoints de /auth de punta a punta: la sesion se abre de verdad en
+# Postgres (fixture `db_session`) y CAS se reemplaza con FakeTicketValidator.
+# Lo que se prueba es el contrato con el navegador -- a donde redirige cada
+# caso y con que cookies -- y con CAS en el Single Logout.
+#
+# Que el logout y el Single Logout corten los WebSocket abiertos se prueba en
+# tests/websocket/test_dependencies.py.
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -23,10 +26,12 @@ from app.domains.auth.dependencies import get_ticket_validator
 from app.domains.auth.models import UserSession
 from app.domains.auth.service import hash_secret
 from app.main import app
+from tests.domains.auth.test_cas_validator import logout_request
 
 LOGIN = "/api/v1/auth/login"
 VALIDATE = "/api/v1/auth/validate"
 ME = "/api/v1/auth/me"
+LOGOUT = "/api/v1/auth/logout"
 
 CAS_URL = "https://cas.example.unc.edu.ar"
 SERVICE_URL = "https://sse.example.unc.edu.ar"
@@ -70,14 +75,20 @@ def secure() -> bool:
 
 
 @pytest.fixture
+def slo_enabled() -> bool:
+    return True
+
+
+@pytest.fixture
 def client(
-    db_session: Session, tickets: dict, secure: bool
+    db_session: Session, tickets: dict, secure: bool, slo_enabled: bool
 ) -> Iterator[TestClient]:
     settings: Settings = get_settings().model_copy(
         update={
             "cas_url": CAS_URL,
             "cas_service_url": SERVICE_URL,
             "session_cookie_secure": secure,
+            "cas_slo_enabled": slo_enabled,
         }
     )
     validator = FakeCas(tickets)
@@ -392,12 +403,185 @@ def test_me_con_la_sesion_inactiva_devuelve_418(
     assert response.status_code == 418
 
 
+# --- GET /logout ---------------------------------------------------------------
+
+
+def test_logout_borra_la_sesion(client: TestClient, tickets: dict, db_session: Session):
+    raw = login_with(client, tickets)
+
+    client.get(LOGOUT, headers=cookie_header(**{SESSION_COOKIE: raw}))
+
+    assert sessions(db_session) == []
+    # La cookie deja de servir aunque el navegador la siguiera mandando.
+    assert client.get(ME, headers=cookie_header(**{SESSION_COOKIE: raw})).status_code == 418
+
+
+def test_logout_redirige_al_logout_de_cas(client: TestClient, tickets: dict):
+    raw = login_with(client, tickets)
+
+    response = client.get(LOGOUT, headers=cookie_header(**{SESSION_COOKIE: raw}))
+
+    assert response.status_code == 302
+    # Sin pasar por CAS, el proximo login entraria sin pedir la contrasena.
+    # CAS vuelve despues a la pantalla de login del SPA.
+    assert response.headers["location"] == (
+        f"{CAS_URL}/logout?service={quote(f'{SERVICE_URL}/login', safe='')}"
+    )
+
+
+def test_logout_borra_la_cookie_con_sus_atributos(client: TestClient, tickets: dict):
+    raw = login_with(client, tickets)
+
+    response = client.get(LOGOUT, headers=cookie_header(**{SESSION_COOKIE: raw}))
+
+    cookie = set_cookies(response)[SESSION_COOKIE]
+    assert cookie.value == ""
+    assert cookie["max-age"] == "0"
+    # Con el mismo path con el que se creo: si no, el navegador la considera
+    # otra cookie y la original sigue ahi.
+    assert cookie["path"] == "/"
+    assert cookie["httponly"] is True
+    assert cookie["secure"] is True
+
+
+def test_logout_es_idempotente(client: TestClient, tickets: dict, db_session: Session):
+    raw = login_with(client, tickets)
+    client.get(LOGOUT, headers=cookie_header(**{SESSION_COOKIE: raw}))
+
+    again = client.get(LOGOUT, headers=cookie_header(**{SESSION_COOKIE: raw}))
+
+    assert again.status_code == 302
+    assert again.headers["location"].startswith(f"{CAS_URL}/logout?")
+    assert sessions(db_session) == []
+
+
+def test_logout_sin_cookie_igual_pasa_por_cas(client: TestClient):
+    """No exige sesion: alguien con la del SSE vencida puede tener abierta
+    todavia la de CAS, y el boton de salir tiene que cerrarla."""
+    response = client.get(LOGOUT)
+
+    assert response.status_code == 302
+    assert response.headers["location"].startswith(f"{CAS_URL}/logout?")
+
+
+def test_logout_no_cierra_las_sesiones_de_otros(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    mia = login_with(client, tickets, "ST-1")
+    otra = login_with(client, tickets, "ST-2")
+
+    client.get(LOGOUT, headers=cookie_header(**{SESSION_COOKIE: mia}))
+
+    assert [row.id for row in sessions(db_session)] == [hash_secret(otra)]
+
+
+# --- POST /validate (Single Logout) ---------------------------------------------
+
+
+def single_logout_form(ticket: str) -> dict[str, str]:
+    """El formulario que manda CAS para cerrar la sesion abierta con `ticket`."""
+    session_index = f"<samlp:SessionIndex>{ticket}</samlp:SessionIndex>"
+    return {"logoutRequest": logout_request(session_index)}
+
+
+def single_logout(client: TestClient, ticket: str) -> httpx.Response:
+    # Como lo manda CAS: formulario, sin cookie ni X-Client-Ajax.
+    return client.post(VALIDATE, data=single_logout_form(ticket))
+
+
+def test_single_logout_borra_la_sesion_del_ticket_y_responde_200(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    raw = login_with(client, tickets, "ST-1")
+    otra = login_with(client, tickets, "ST-2")
+
+    response = single_logout(client, "ST-1")
+
+    assert response.status_code == 200
+    assert [row.id for row in sessions(db_session)] == [hash_secret(otra)]
+    assert client.get(ME, headers=cookie_header(**{SESSION_COOKIE: raw})).status_code == 418
+
+
+def test_single_logout_de_un_ticket_desconocido_responde_202(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    login_with(client, tickets, "ST-1")
+
+    response = single_logout(client, "ST-de-otro-sistema")
+
+    assert response.status_code == 202
+    assert len(sessions(db_session)) == 1
+
+
+def test_single_logout_repetido_responde_202(client: TestClient, tickets: dict):
+    login_with(client, tickets, "ST-1")
+    single_logout(client, "ST-1")
+
+    assert single_logout(client, "ST-1").status_code == 202
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"logoutRequest": ""},
+        {"logoutRequest": "esto no es XML"},
+        {"logoutRequest": "<otra-cosa/>"},
+        {"otroCampo": "x"},
+    ],
+    ids=["vacio", "campo-vacio", "no-xml", "otro-xml", "otro-campo"],
+)
+def test_un_aviso_que_no_se_entiende_responde_202(
+    client: TestClient, tickets: dict, db_session: Session, body: dict
+):
+    login_with(client, tickets, "ST-1")
+
+    response = client.post(VALIDATE, data=body)
+
+    assert response.status_code == 202
+    assert len(sessions(db_session)) == 1
+
+
+def test_un_cuerpo_que_no_es_utf8_responde_202(client: TestClient):
+    response = client.post(
+        VALIDATE,
+        content=b"logoutRequest=\xff\xfe",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+
+    assert response.status_code == 202
+
+
+def test_un_cuerpo_con_demasiados_campos_responde_202(client: TestClient):
+    response = client.post(VALIDATE, data={f"campo{i}": "x" for i in range(100)})
+
+    assert response.status_code == 202
+
+
+@pytest.mark.parametrize("slo_enabled", [False])
+def test_con_el_single_logout_deshabilitado_responde_202_sin_borrar(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    login_with(client, tickets, "ST-1")
+
+    response = single_logout(client, "ST-1")
+
+    assert response.status_code == 202
+    assert len(sessions(db_session)) == 1
+
+
 # --- Contrato ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("path", [LOGIN, VALIDATE])
+@pytest.mark.parametrize("path", [LOGIN, VALIDATE, LOGOUT])
 def test_el_openapi_documenta_la_redireccion_que_responden(client: TestClient, path: str):
     responses = client.get("/openapi.json").json()["paths"][path]["get"]["responses"]
 
     assert "302" in responses
     assert "307" not in responses
+
+
+def test_el_openapi_documenta_las_respuestas_del_single_logout(client: TestClient):
+    responses = client.get("/openapi.json").json()["paths"][VALIDATE]["post"]["responses"]
+
+    assert {"200", "202"} <= set(responses)

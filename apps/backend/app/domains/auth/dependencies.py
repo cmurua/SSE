@@ -6,8 +6,10 @@
 # Es el unico lugar que sabe que validador concreto se usa: los tests lo
 # reemplazan con `app.dependency_overrides[get_ticket_validator]`.
 #
-# El WebSocket todavia se autentica con el access token propio, hasta la
-# tarea 1.9 (ver app/websocket/dependencies.py).
+# Los WebSocket resuelven la misma sesion (ver app/websocket/dependencies.py),
+# con get_auth_service_factory().
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -17,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.config.settings import Settings, get_settings
 from app.core.exceptions import SessionRequiredError
-from app.db.session import get_db
+from app.db.session import SessionLocal, get_db
 from app.domains.auth.cas import CasTicketValidator, TicketValidator
 from app.domains.auth.repository import SessionRepository
 from app.domains.auth.schemas import AuthenticatedUser
@@ -55,6 +57,33 @@ def get_auth_service(
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+# Abre un AuthService con su propia sesion de base y la cierra al salir del
+# `with`.
+AuthServiceFactory = Callable[[], AbstractContextManager[AuthService]]
+
+
+def get_auth_service_factory(
+    validator: Annotated[TicketValidator, Depends(get_ticket_validator)],
+    settings: SettingsDep,
+) -> AuthServiceFactory:
+    """Para los WebSocket, que viven horas: un AuthService por consulta.
+
+    Con get_auth_service(), la sesion de base viviria lo que vive la
+    conexion: la primera consulta abre una transaccion y la conexion del pool
+    queda tomada ("idle in transaction") hasta que el cliente se va. Con unas
+    pocas pestanas abiertas se agotaria el pool y REST dejaria de responder.
+    """
+
+    @contextmanager
+    def open_service() -> Iterator[AuthService]:
+        with SessionLocal() as db:
+            yield AuthService(validator, SessionRepository(db), settings)
+
+    return open_service
+
+
+AuthServiceFactoryDep = Annotated[AuthServiceFactory, Depends(get_auth_service_factory)]
 
 
 def session_required() -> HTTPException:

@@ -119,10 +119,19 @@ curl -s -o /dev/null -b /tmp/cas-mock.txt "http://localhost:8081/logout"
 docker compose logs cas-mock | grep "Single Logout"
 ```
 
-Hasta la tarea 1.9 el backend no atiende el `POST` de Single Logout: el log del
-mock lo muestra llegando con un 404 o un 405. En el navegador, el flujo completo
-(`/api/v1/auth/login` del backend -> mock -> vuelta con la sesion) necesita
-ademas las tareas 1.8 y 1.11 (proxy de Vite para `/api`).
+En este ejemplo el backend responde el `POST` de Single Logout con un 202: el
+ticket se valido a mano y no abrio ninguna sesion en el SSE. Despues de un login
+real por el backend responde 200, cierra esa sesion y corta sus WebSocket. En el
+navegador, el flujo completo (`/api/v1/auth/login` del backend -> mock -> vuelta
+con la sesion) necesita ademas la tarea 1.11 (proxy de Vite para `/api`).
+
+Para probar la API con `curl` sin pasar por el formulario de CAS hay una sesion
+de desarrollo:
+
+```
+COOKIE=$(docker compose exec -T backend python /scripts/dev/dev_session.py)
+curl -b "sse_session=$COOKIE" http://localhost:8000/api/v1/auth/me
+```
 
 Tests del mock: `docker compose run --rm --no-deps cas-mock pytest`.
 

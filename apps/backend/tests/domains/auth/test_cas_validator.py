@@ -33,7 +33,6 @@ def _sin_variables_de_cas(monkeypatch: pytest.MonkeyPatch) -> None:
 def make_settings(**overrides: object) -> Settings:
     values: dict[str, object] = {
         "database_url": "postgresql+psycopg://u:p@db:5432/sse",
-        "jwt_secret": "x" * 32,
         "cas_url": "http://localhost:8081",
         "cas_internal_url": "http://cas-mock:8081",
         "cas_service_url": SERVICE_URL,

@@ -25,13 +25,10 @@ from app.db.session import get_db
 from app.domains.auth.cas import TICKET_QUERY_PARAM
 from app.domains.reactor_state.router import publish_state_changed
 from app.domains.realtime.service import RealtimeService
-from app.websocket.dependencies import ACCESS_TOKEN_QUERY_PARAM
 from app.websocket.manager import manager
 
 settings = get_settings()
-configure_logging(
-    settings.log_level, redact_query_params=[ACCESS_TOKEN_QUERY_PARAM, TICKET_QUERY_PARAM]
-)
+configure_logging(settings.log_level, redact_query_params=[TICKET_QUERY_PARAM])
 
 
 @asynccontextmanager
@@ -84,8 +81,9 @@ API_PREFIX = "/api/v1"
 CSRF_HEADER = "x-client-ajax"
 CSRF_HEADER_VALUE = "1"
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-# El Single Logout (tarea 1.9): lo manda el servidor de CAS, que no conoce
-# el header.
+# El Single Logout: lo manda el servidor de CAS, que no conoce el header.
+# Tampoco lo necesita: lo unico que puede hacer es cerrar una sesion, y para
+# eso hay que conocer el ticket con el que se abrio.
 CSRF_EXEMPT = frozenset({("POST", f"{API_PREFIX}/auth/validate")})
 
 
@@ -125,7 +123,7 @@ class RequireAjaxHeader:
 app.add_middleware(RequireAjaxHeader)
 
 # Reemplaza el handler por defecto de Starlette para que un WebSocket
-# rechazado (p. ej. por token invalido) le entregue su codigo de cierre al
+# rechazado (p. ej. por falta de sesion) le entregue su codigo de cierre al
 # cliente en vez de un 403 opaco. Ver core/exceptions.py.
 app.add_exception_handler(WebSocketException, websocket_exception_handler)
 

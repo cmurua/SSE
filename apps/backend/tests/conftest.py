@@ -115,13 +115,15 @@ def fake_sessions() -> Iterator[None]:
     """Acepta las cookies de tests/sessions.py::session_headers(), sin base."""
     # Imports locales: cargar app.main configura el logging de la app, y los
     # tests que no levantan la API no tienen por que pagarlo.
-    from app.domains.auth.dependencies import get_auth_service
+    from app.domains.auth.dependencies import get_auth_service, get_auth_service_factory
     from app.main import app
-    from tests.sessions import StubAuthService
+    from tests.sessions import StubAuthService, open_stub_service
 
     app.dependency_overrides[get_auth_service] = StubAuthService
+    app.dependency_overrides[get_auth_service_factory] = lambda: open_stub_service
     try:
         yield
     finally:
         app.dependency_overrides.pop(get_auth_service, None)
+        app.dependency_overrides.pop(get_auth_service_factory, None)
 

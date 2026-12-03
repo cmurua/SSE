@@ -11,17 +11,19 @@ from starlette.websockets import WebSocketDisconnect
 
 from app import main
 from app.composition import ReactorRuntime
-from app.core.security import create_access_token
 from app.domains.reactor_data.acquisition import AcquiredSample
 from app.main import app
 from app.mqtt.schemas import SermoSignal
+from app.websocket import sessions
 from app.websocket.events import WSCloseCode
-from tests.domains.reactor_state.test_router import receive
+from tests.domains.reactor_state.test_router import receive, wait_until
 from tests.domains.reactor_state.test_service import build_service
-from tests.sessions import session_headers
+from tests.sessions import SESSION_ID_PREFIX, session_headers, websocket_headers
 
 URL = "/api/v1/realtime"
 WS_URL = f"{URL}/ws"
+# El id de sesion que le da StubAuthService a jperez.
+SESSION_ID = f"{SESSION_ID_PREFIX}jperez"
 
 
 @pytest.fixture
@@ -31,11 +33,6 @@ def live(monkeypatch, fake_sessions):
     monkeypatch.setattr(main, "build_reactor_runtime", lambda settings: runtime)
     with TestClient(app) as client:
         yield client, service, acquisition
-
-
-def ws_url() -> str:
-    # El WebSocket sigue con el access token hasta la tarea 1.9.
-    return f"{WS_URL}?access_token={create_access_token('jperez')}"
 
 
 def arrancar(client, service) -> str:
@@ -61,17 +58,20 @@ def test_conectarse_con_el_reactor_detenido_se_rechaza(live):
     """Criterio de aceptacion de la 3.2."""
     client, _, _ = live
 
-    with client.websocket_connect(ws_url()) as ws:
+    with client.websocket_connect(WS_URL, headers=websocket_headers()) as ws:
         closed = expect_close(ws)
 
     assert closed.code == WSCloseCode.REACTOR_NOT_OPERATING
+    # El endpoint rechazo despues de que la sesion registro la conexion: no
+    # tiene que quedar en el registro de la sesion.
+    wait_until(lambda: sessions.open_count(SESSION_ID) == 0)
 
 
 def test_con_el_reactor_operando_llegan_las_muestras_elegidas(live):
     client, service, acquisition = live
     operation_id = arrancar(client, service)
 
-    with client.websocket_connect(ws_url()) as ws:
+    with client.websocket_connect(WS_URL, headers=websocket_headers()) as ws:
         assert receive(ws) == {
             "type": "subscribed",
             "data": {
@@ -102,7 +102,7 @@ def test_al_detenerse_el_reactor_el_stream_se_cierra(live):
     client, service, _ = live
     arrancar(client, service)
 
-    with client.websocket_connect(ws_url()) as ws:
+    with client.websocket_connect(WS_URL, headers=websocket_headers()) as ws:
         receive(ws)
         client.portal.call(service.apply_signal, SermoSignal(sermo=False))
 
@@ -118,7 +118,7 @@ def test_el_evento_sample_tiene_exactamente_la_forma_documentada(live):
     client, service, acquisition = live
     operation_id = arrancar(client, service)
 
-    with client.websocket_connect(ws_url()) as ws:
+    with client.websocket_connect(WS_URL, headers=websocket_headers()) as ws:
         receive(ws)
         ws.send_json({"type": "subscribe", "variables": ["LOGA1"]})
         receive(ws)

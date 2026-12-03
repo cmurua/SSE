@@ -9,6 +9,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.mqtt.topics import DEFAULT_SERMO_TOPIC, SERMO_QOS
 
+# El navegador no escribe estos puertos en el header Origin.
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -17,11 +20,6 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     database_url: str
-
-    jwt_secret: str
-    jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 15
-    refresh_token_expire_days: int = 7
 
     # --- Autenticacion con CAS (ver docs/decisions/0003-autenticacion-con-cas.md)
     # Dos URLs de CAS porque el navegador y el backend no lo alcanzan por el
@@ -107,11 +105,23 @@ class Settings(BaseSettings):
     def allowed_origin(self) -> str:
         """Origen (`scheme://host[:port]`) de `cas_service_url`.
 
-        Es el valor que un navegador manda en el header `Origin`; descarta el
-        path por si `cas_service_url` llegara a tener uno.
+        Es el valor que un navegador manda en el header `Origin`, y el
+        WebSocket lo compara textualmente. Por eso se escribe como lo escribe
+        el navegador (RFC 6454): esquema y host en minusculas y sin el puerto
+        por defecto. Si no, `https://SSE.unc.edu.ar` o `https://...:443` en
+        la configuracion rechazarian todos los WebSocket. Descarta el path
+        por si `cas_service_url` llegara a tener uno.
         """
         parts = urlsplit(self.cas_service_url)
-        return f"{parts.scheme}://{parts.netloc}"
+        scheme = parts.scheme.lower()
+        # `hostname` ya viene en minusculas y sin usuario ni puerto.
+        host = parts.hostname or ""
+        if ":" in host:
+            host = f"[{host}]"  # IPv6
+        port = parts.port
+        if port is None or _DEFAULT_PORTS.get(scheme) == port:
+            return f"{scheme}://{host}"
+        return f"{scheme}://{host}:{port}"
 
     @field_validator("cas_internal_url", mode="before")
     @classmethod

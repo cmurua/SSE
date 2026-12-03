@@ -256,7 +256,102 @@ def test_end_session_borra_la_sesion_y_es_idempotente(db_session, settings):
     add_session(db_session)
     service = make_service(db_session, settings)
 
-    service.end_session("cookie-1")
-    service.end_session("cookie-1")
+    first = service.end_session("cookie-1")
+    second = service.end_session("cookie-1")
 
     assert rows(db_session) == []
+    # El id sale igual aunque la fila ya no exista: con el se cortan los
+    # WebSockets que hayan quedado abiertos.
+    assert first == second == hash_secret("cookie-1")
+
+
+# --- end_session_by_ticket (Single Logout) -----------------------------------
+
+
+def test_single_logout_borra_solo_la_sesion_abierta_con_ese_ticket(db_session, settings):
+    add_session(db_session, "cookie-1", ticket="ST-1")
+    add_session(db_session, "cookie-2", ticket="ST-2")
+    service = make_service(db_session, settings)
+
+    session_id = service.end_session_by_ticket("ST-1")
+
+    assert session_id == hash_secret("cookie-1")
+    assert [row.id for row in rows(db_session)] == [hash_secret("cookie-2")]
+
+
+def test_single_logout_de_un_ticket_sin_sesion_no_borra_nada(db_session, settings):
+    add_session(db_session, ticket="ST-1")
+    service = make_service(db_session, settings)
+
+    assert service.end_session_by_ticket("ST-desconocido") is None
+    assert len(rows(db_session)) == 1
+
+
+# --- session_deadline (vigilante de los WebSocket) ---------------------------
+
+
+def test_el_vencimiento_es_el_de_la_inactividad_si_llega_antes(db_session, settings):
+    add_session(db_session)
+    service = make_service(db_session, settings)
+
+    deadline = service.session_deadline(hash_secret("cookie-1"), T0 + timedelta(minutes=5))
+
+    assert deadline == T0 + timedelta(minutes=IDLE_MINUTES)
+
+
+def test_el_vencimiento_es_el_absoluto_si_llega_antes(db_session, settings):
+    add_session(db_session, expires_at=T0 + timedelta(minutes=10))
+    service = make_service(db_session, settings)
+
+    deadline = service.session_deadline(hash_secret("cookie-1"), T0 + timedelta(minutes=5))
+
+    assert deadline == T0 + timedelta(minutes=10)
+
+
+def test_consultar_el_vencimiento_no_cuenta_como_actividad(db_session, settings):
+    """Lo consulta el vigilante de cada WebSocket: si contara, una pestana
+    abierta mantendria viva la sesion de alguien que se fue."""
+    add_session(db_session)
+    service = make_service(db_session, settings)
+
+    service.session_deadline(hash_secret("cookie-1"), T0 + timedelta(minutes=30))
+
+    [row] = rows(db_session)
+    assert row.last_seen_at == T0
+
+
+def test_el_vencimiento_sigue_a_la_actividad_rest(db_session, settings):
+    """El vigilante vuelve a consultar al despertar porque REST pudo haber
+    corrido el vencimiento."""
+    add_session(db_session)
+    service = make_service(db_session, settings)
+    activity = T0 + timedelta(minutes=30)
+
+    service.resolve("cookie-1", activity)
+
+    deadline = service.session_deadline(hash_secret("cookie-1"), activity)
+    assert deadline == activity + timedelta(minutes=IDLE_MINUTES)
+
+
+@pytest.mark.parametrize(
+    ("expires_at", "now"),
+    [
+        (T0 + timedelta(hours=MAX_HOURS), T0 + timedelta(minutes=IDLE_MINUTES, seconds=1)),
+        (T0 + timedelta(minutes=10), T0 + timedelta(minutes=10)),
+    ],
+    ids=["inactividad", "absoluto"],
+)
+def test_una_sesion_vencida_no_tiene_vencimiento_y_se_borra(
+    db_session, settings, expires_at, now
+):
+    add_session(db_session, expires_at=expires_at)
+    service = make_service(db_session, settings)
+
+    assert service.session_deadline(hash_secret("cookie-1"), now) is None
+    assert rows(db_session) == []
+
+
+def test_una_sesion_cerrada_no_tiene_vencimiento(db_session, settings):
+    service = make_service(db_session, settings)
+
+    assert service.session_deadline(hash_secret("cookie-1"), T0) is None

@@ -37,17 +37,14 @@ class WSCloseCode(IntEnum):
     docs/architecture/websocket-protocol.md).
     """
 
-    # RFC 6455 7.4.1. Falta el token, es invalido o es un refresh. No tiene
-    # sentido reintentar con el mismo token: hay que volver a iniciar sesion.
+    # RFC 6455 7.4.1. Sin sesion, sesion vencida o revocada (logout o Single
+    # Logout), u origen no permitido: volver al login. Es el equivalente del
+    # 418 de REST; reconectar sin pasar por CAS va a dar lo mismo.
     POLICY_VIOLATION = 1008
     # RFC 6455 7.4.1 (registro IANA). El cliente no consumia los mensajes a
     # tiempo y se lo desconecto para no frenar al resto. Puede reconectar.
     TRY_AGAIN_LATER = 1013
-    # Rango privado 4000-4999 (RFC 6455 7.4.2). 4401 por analogia con HTTP
-    # 401, la misma convencion que usa graphql-ws. El token vencio: renovar con
-    # el refresh token y reconectar.
-    TOKEN_EXPIRED = 4401
-    # Rango privado, por analogia con HTTP 409 (Conflict): el pedido choca con
+    # Rango privado 4000-4999 (RFC 6455 7.4.2), por analogia con HTTP 409 (Conflict): el pedido choca con
     # el estado actual. realtime.samples solo existe mientras el reactor opera
     # (RF04): se cierra con este codigo al intentar conectarse con SERMO
     # apagado y al terminar la operacion. No reintentar en loop: esperar a

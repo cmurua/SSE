@@ -10,12 +10,9 @@ expresa bien.
 
 ## Autenticacion
 
-Contrato acordado en `docs/decisions/0003-autenticacion-con-cas.md`. La
-tarea 1.8 implemento el login y la sesion en REST (`GET /auth/login`,
-`GET /auth/validate`, `GET /auth/me`, el 418 y el header `X-Client-Ajax`).
-`GET /auth/logout`, el Single Logout (`POST /auth/validate`) y el WebSocket
-con sesion llegan en la 1.9; hasta entonces el WebSocket sigue con el access
-token JWT.
+Contrato acordado en `docs/decisions/0003-autenticacion-con-cas.md`. Los
+WebSocket usan la misma sesion, con la cookie y el header `Origin` (ver
+`docs/architecture/websocket-protocol.md`).
 
 La sesion es de servidor y se identifica con la cookie `sse_session`
 (`HttpOnly`, `SameSite=Lax`). El SPA y la API comparten origen, asi que el
@@ -27,9 +24,9 @@ navegador la manda solo: no hay header `Authorization` ni CORS.
 |---|---|---|
 | `GET /auth/login?to=<ruta>` | No | Navegacion. Si ya hay sesion, 302 a `to`. Si no, guarda `to` y responde 302 a `{CAS_URL}/login?service=…`. `to` tiene que ser una ruta interna (empieza con `/`, no con `//` ni con `/api/`); si no, se usa `/`. |
 | `GET /auth/validate?ticket=ST-…` | No | La URL de servicio que registra CAS; la visita el navegador al volver de CAS. Valida el ticket, crea la sesion, setea `sse_session` y responde 302 a `to`. Ticket rechazado: 302 `/login?error=cas_rejected`. CAS caido: 302 `/login?error=cas_unavailable`. |
-| `POST /auth/validate` | No | Single Logout: lo llama CAS con un `logoutRequest` SAML. Borra la sesion creada con ese ticket y cierra sus WebSocket. 200 si borro una sesion, 202 si no. |
+| `POST /auth/validate` | No | Single Logout: lo llama CAS con un `logoutRequest` SAML. Borra la sesion creada con ese ticket y cierra sus WebSocket. 200 si borro una sesion; 202 si no habia, si el aviso no se entiende o si `CAS_SLO_ENABLED=false`. |
 | `GET /auth/me` | Si | `200 { id, names, last_names, full_name }`. 418 sin sesion. |
-| `GET /auth/logout` | No | Navegacion. Borra la sesion y la cookie y responde 302 a `{CAS_URL}/logout?service=…`. Es idempotente. |
+| `GET /auth/logout` | No | Navegacion. Borra la sesion y la cookie, cierra sus WebSocket y responde 302 a `{CAS_URL}/logout?service=<{CAS_SERVICE_URL}/login>`, que cierra tambien la sesion de CAS. Es idempotente. |
 
 `login` y `logout` son navegaciones (`window.location`), no `fetch`: tienen
 que terminar en una redireccion a CAS.

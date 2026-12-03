@@ -245,7 +245,6 @@ las personas tienen el mismo privilegio, como ya decia
   codigo viejo (JWT) y documentos que lo describen. Esos documentos llevan
   una nota que remite a este ADR y se reescriben o eliminan en la tarea
   indicada:
-  - `docs/architecture/websocket-protocol.md` (tarea 1.9);
   - `apps/frontend/README.md` (tarea 1.13).
 
 ### Pendiente de confirmar con PSI

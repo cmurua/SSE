@@ -1,30 +1,43 @@
-# Endpoints: GET /login, GET /validate y GET /me. El inicio de sesion es con
-# CAS de la UNC, como `librerias/cas-client` (ver
+# Endpoints: GET /login, GET /validate, POST /validate, GET /me y GET /logout.
+# El inicio de sesion es con CAS de la UNC, como `librerias/cas-client` (ver
 # docs/decisions/0003-autenticacion-con-cas.md):
 #
 #   1. El navegador navega a /login?to=<ruta>; si no tiene sesion, se lo
 #      manda a CAS con la service URL del SSE ({CAS_SERVICE_URL}/api/v1/auth/validate).
 #   2. CAS vuelve a /validate?ticket=ST-...; el backend valida el ticket, abre
 #      la sesion de servidor y deja la cookie.
+#   3. /logout cierra la sesion del SSE y manda al navegador al /logout de
+#      CAS, que cierra la de CAS: si no, el proximo login entraria sin pedir
+#      la contrasena.
+#   4. Si la sesion de CAS se cierra desde otro sistema, CAS avisa con un POST
+#      a la misma service URL (Single Logout) y se cierra la del SSE.
 #
 # El ticket solo pasa por el backend: el frontend no ve ni el ticket ni un
-# token, y no tiene pagina de callback. Los dos primeros endpoints son
+# token, y no tiene pagina de callback. /login, GET /validate y /logout son
 # navegaciones, no fetch: responden redirecciones.
+#
+# Cerrar una sesion corta tambien sus WebSockets (app/websocket/sessions.py):
+# un WebSocket solo se autentica en el handshake.
 #
 # No hay roles ni lista de usuarios (ADR 0003): puede entrar toda persona que
 # CAS autentique.
+import logging
 from datetime import UTC, datetime
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.config.settings import Settings
 from app.core.exceptions import CasUnavailableError, SessionRequiredError
 from app.domains.audit.dependencies import ClientIp
+from app.domains.auth.cas import parse_logout_request
 from app.domains.auth.dependencies import AuthServiceDep, CurrentUser, SettingsDep
 from app.domains.auth.schemas import AuthenticatedUser
+from app.websocket.sessions import close_session_sockets
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -42,6 +55,13 @@ DEFAULT_RETURN_PATH = "/"
 LOGIN_PATH = "/login"
 LOGIN_REJECTED = "/login?error=cas_rejected"
 LOGIN_UNAVAILABLE = "/login?error=cas_unavailable"
+
+# Campo del formulario del Single Logout (protocolo CAS, apendice C).
+LOGOUT_REQUEST_FIELD = "logoutRequest"
+# El POST de CAS trae un solo campo. Tope para que parse_qs no arme un dict
+# enorme con un cuerpo hecho a proposito: el endpoint es publico.
+LOGOUT_REQUEST_MAX_FIELDS = 10
+
 
 def safe_return_path(to: str | None) -> str:
     """`to` si es una ruta del SPA; si no, `/`.
@@ -72,6 +92,12 @@ def safe_return_path(to: str | None) -> str:
 def cas_login_url(settings: Settings) -> str:
     service = quote(settings.cas_validate_url, safe="")
     return f"{settings.cas_url.rstrip('/')}/login?service={service}"
+
+
+def cas_logout_url(settings: Settings) -> str:
+    """/logout de CAS, que despues vuelve a la pantalla de login del SPA."""
+    service = quote(f"{settings.cas_service_url}{LOGIN_PATH}", safe="")
+    return f"{settings.cas_url.rstrip('/')}/logout?service={service}"
 
 
 def _redirect(url: str) -> RedirectResponse:
@@ -142,7 +168,8 @@ async def validate(
     # la anterior quedaria viva en la base, sin cookie que la use.
     previous = request.cookies.get(settings.session_cookie_name)
     if previous:
-        await run_in_threadpool(service.end_session, previous)
+        previous_id = await run_in_threadpool(service.end_session, previous)
+        await close_session_sockets(previous_id)
 
     # Se vuelve a sanear: la cookie llega del navegador como cualquier otro
     # dato del request.
@@ -176,3 +203,77 @@ def me(user: CurrentUser) -> AuthenticatedUser:
     adivinarlo con un request de negocio.
     """
     return user
+
+
+@router.post(
+    "/validate",
+    status_code=status.HTTP_200_OK,
+    response_class=Response,
+    responses={
+        status.HTTP_200_OK: {"description": "Se cerro la sesion abierta con ese ticket."},
+        status.HTTP_202_ACCEPTED: {
+            "description": "No habia sesion para ese ticket, el aviso no se entendio "
+            "o el Single Logout esta deshabilitado."
+        },
+    },
+)
+async def single_logout(
+    request: Request, service: AuthServiceDep, settings: SettingsDep
+) -> Response:
+    """Single Logout: CAS avisa que se cerro la sesion abierta con un ticket.
+
+    Lo manda el servidor de CAS, no el navegador: no exige sesion ni el
+    header X-Client-Ajax (ver CSRF_EXEMPT en app/main.py). Mismo path que
+    GET /validate porque CAS lo manda a la service URL.
+
+    El cuerpo se lee crudo y no con `Form()`: es un solo campo, y asi no hace
+    falta python-multipart.
+    """
+    if not settings.cas_slo_enabled:
+        return Response(status_code=status.HTTP_202_ACCEPTED)
+
+    body = await request.body()
+    try:
+        fields = parse_qs(body.decode(), max_num_fields=LOGOUT_REQUEST_MAX_FIELDS)
+    except (UnicodeDecodeError, ValueError):
+        logger.warning("Single Logout con un cuerpo ilegible; se ignora")
+        return Response(status_code=status.HTTP_202_ACCEPTED)
+
+    values = fields.get(LOGOUT_REQUEST_FIELD)
+    ticket = parse_logout_request(values[0]) if values else None
+    if not ticket:
+        return Response(status_code=status.HTTP_202_ACCEPTED)
+
+    session_id = await run_in_threadpool(service.end_session_by_ticket, ticket)
+    if session_id is None:
+        return Response(status_code=status.HTTP_202_ACCEPTED)
+    await close_session_sockets(session_id)
+    return Response(status_code=status.HTTP_200_OK)
+
+
+@router.get("/logout", response_class=RedirectResponse, status_code=status.HTTP_302_FOUND)
+async def logout(
+    request: Request, service: AuthServiceDep, settings: SettingsDep
+) -> RedirectResponse:
+    """Cierra la sesion del SSE y la de CAS. No exige sesion: es idempotente.
+
+    Es una navegacion, no un fetch: el navegador tiene que llegar al /logout
+    de CAS para que se borre la cookie de CAS. Si solo se cerrara la sesion
+    del SSE, el proximo login entraria directo, sin pedir la contrasena.
+    """
+    raw = request.cookies.get(settings.session_cookie_name)
+    if raw:
+        session_id = await run_in_threadpool(service.end_session, raw)
+        await close_session_sockets(session_id)
+
+    response = _redirect(cas_logout_url(settings))
+    # Con los mismos atributos con los que se creo: si no, el navegador la
+    # considera otra cookie y la original sigue ahi.
+    response.delete_cookie(
+        settings.session_cookie_name,
+        path="/",
+        secure=settings.session_cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
+    return response
