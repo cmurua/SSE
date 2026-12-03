@@ -8,6 +8,10 @@
 #
 # Ni la cookie ni el ticket llegan en claro al repositorio: se guarda su
 # sha256, asi una copia de la base no sirve para suplantar a nadie.
+#
+# Cada login, logout y Single Logout queda en `audit_logs` (postcondicion del
+# CU01, RNF03), con el `_id` de CAS cuando se conoce. Si la auditoria falla,
+# el acceso sigue: AuditService lo loguea y no lanza.
 from __future__ import annotations
 
 import hashlib
@@ -19,7 +23,14 @@ import anyio
 from sqlalchemy.exc import IntegrityError
 
 from app.config.settings import Settings
-from app.core.exceptions import SessionRequiredError
+from app.core.exceptions import CasUnavailableError, SessionRequiredError
+from app.domains.audit.service import (
+    ACTION_LOGOUT,
+    ACTION_SLO,
+    DETAIL_CAS_UNAVAILABLE,
+    DETAIL_INVALID_TICKET,
+    AuditService,
+)
 from app.domains.auth.cas import CasIdentity, TicketValidator
 from app.domains.auth.cas.schemas import full_name
 from app.domains.auth.models import UserSession
@@ -45,10 +56,15 @@ def hash_secret(value: str) -> str:
 
 class AuthService:
     def __init__(
-        self, validator: TicketValidator, sessions: SessionRepository, settings: Settings
+        self,
+        validator: TicketValidator,
+        sessions: SessionRepository,
+        audit: AuditService,
+        settings: Settings,
     ) -> None:
         self._validator = validator
         self._sessions = sessions
+        self._audit = audit
         self._max_age = timedelta(hours=settings.session_max_hours)
         self._idle_timeout = timedelta(minutes=settings.session_idle_minutes)
 
@@ -58,12 +74,21 @@ class AuthService:
         - CAS rechazo el ticket (invalido, vencido o ya usado):
           SessionRequiredError.
         - CAS no respondio bien: CasUnavailableError, del validador.
+
+        Los tres casos quedan en la auditoria. En los fallos no hay usuario:
+        CAS no confirmo a nadie.
         """
-        identity = await self._validator.validate(ticket)
+        # Los repositorios son sincronicos: en un hilo, para no frenar el
+        # event loop (y con el, los WebSockets de tiempo real) mientras
+        # escriben.
+        try:
+            identity = await self._validator.validate(ticket)
+        except CasUnavailableError:
+            await anyio.to_thread.run_sync(self._log_failed_login, ip, DETAIL_CAS_UNAVAILABLE)
+            raise
         if identity is None:
+            await anyio.to_thread.run_sync(self._log_failed_login, ip, DETAIL_INVALID_TICKET)
             raise SessionRequiredError("CAS rechazo el ticket")
-        # El repositorio es sincronico: en un hilo, para no frenar el event
-        # loop (y con el, los WebSockets de tiempo real) mientras escribe.
         return await anyio.to_thread.run_sync(self._open_session, identity, ticket, ip)
 
     def _open_session(self, identity: CasIdentity, ticket: str, ip: str) -> str:
@@ -87,13 +112,18 @@ class AuthService:
             # se trata como un rechazo: dos sesiones con el mismo ticket
             # dejarian una de ellas fuera del alcance del Single Logout.
             logger.warning("Se valido un ticket que ya tenia una sesion; se rechaza")
+            self._log_failed_login(ip, DETAIL_INVALID_TICKET)
             raise SessionRequiredError("El ticket ya se uso") from None
 
         # Aprovecha el login, que es poco frecuente, para no acumular filas
         # de sesiones abandonadas sin cerrar.
         self._sessions.purge_expired(now)
+        self._audit.log_access(identity.user_id, ip, successful=True)
         logger.info("Sesion abierta para %s", identity.user_id)
         return raw
+
+    def _log_failed_login(self, ip: str, reason: str) -> None:
+        self._audit.log_access(None, ip, successful=False, detail=reason)
 
     def resolve(self, raw: str, now: datetime) -> AuthenticatedUser:
         """Usuario de la sesion de esta cookie, o SessionRequiredError.
@@ -134,18 +164,40 @@ class AuthService:
         return min(user_session.expires_at, user_session.last_seen_at + self._idle_timeout)
 
     def end_session(self, raw: str) -> str:
-        """Borra la sesion de esta cookie, si existe. Idempotente.
+        """Borra la sesion de esta cookie, si existe. Idempotente. No audita.
+
+        Es para cuando un login nuevo reemplaza a la sesion que tenia el
+        navegador; el logout de la persona es logout().
 
         Devuelve el id de la sesion (exista o no la fila), para cortar sus
         WebSockets.
         """
         session_id = hash_secret(raw)
-        if self._sessions.delete(session_id):
-            logger.info("Sesion cerrada por logout")
+        self._sessions.delete(session_id)
         return session_id
 
-    def end_session_by_ticket(self, ticket: str) -> str | None:
+    def logout(self, raw: str | None, ip: str) -> str | None:
+        """Logout: borra la sesion de esta cookie, si hay, y lo audita.
+
+        Se audita aunque no haya sesion (sin cookie, o ya vencida): el pedido
+        de salir existio, y se registra sin usuario.
+
+        Devuelve el id de la sesion, para cortar sus WebSockets, o None si no
+        habia cookie.
+        """
+        session_id = hash_secret(raw) if raw else None
+        user_id = self._sessions.delete(session_id) if session_id else None
+        self._audit.log_logout(user_id, ip, ACTION_LOGOUT)
+        if user_id is not None:
+            logger.info("Sesion de %s cerrada por logout", user_id)
+        return session_id
+
+    def end_session_by_ticket(self, ticket: str, ip: str) -> str | None:
         """Single Logout: borra la sesion que se abrio con este ticket.
+
+        Solo se audita si se borro una sesion: un aviso por un ticket que no
+        es de este sistema, o repetido por CAS, no es un cierre de sesion.
+        `ip` es la del servidor de CAS, que es quien manda el aviso.
 
         Devuelve el id de la sesion borrada, o None si no habia ninguna (ya
         cerrada, vencida, o un ticket que no es de este sistema).
@@ -153,6 +205,7 @@ class AuthService:
         user_session = self._sessions.delete_by_ticket_hash(hash_secret(ticket))
         if user_session is None:
             return None
+        self._audit.log_logout(user_session.user_id, ip, ACTION_SLO)
         logger.info("Sesion de %s cerrada por Single Logout", user_session.user_id)
         return user_session.id
 

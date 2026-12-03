@@ -16,6 +16,20 @@ esta en git y no se actualiza solo. Desde la tarea 1.4, `CAS_SERVICE_URL` es
 obligatoria y sin ella el backend no arranca; en desarrollo va
 `CAS_SERVICE_URL=http://localhost:5173`.
 
+## Detras de nginx
+
+La auditoria (`audit_logs`, RNF03) guarda la IP de quien hace cada request.
+Detras de un proxy esa IP es la del proxy, salvo que uvicorn lea
+`X-Forwarded-For`:
+
+```
+uvicorn app.main:app --proxy-headers --forwarded-allow-ips=<ip de nginx>
+```
+
+`--forwarded-allow-ips` tiene que ser solo la IP de nginx: con `*`,
+cualquiera que llegue directo al backend podria poner la IP que quiera en
+la auditoria. En desarrollo (`docker compose`) no hace falta.
+
 ## Migraciones
 
 ```

@@ -1,7 +1,8 @@
 # Los endpoints de /auth de punta a punta: la sesion se abre de verdad en
 # Postgres (fixture `db_session`) y CAS se reemplaza con FakeTicketValidator.
 # Lo que se prueba es el contrato con el navegador -- a donde redirige cada
-# caso y con que cookies -- y con CAS en el Single Logout.
+# caso y con que cookies -- y con CAS en el Single Logout. Al final, que cada
+# acceso quede en `audit_logs` (criterio de aceptacion de la tarea 1.10).
 #
 # Que el logout y el Single Logout corten los WebSocket abiertos se prueba en
 # tests/websocket/test_dependencies.py.
@@ -16,11 +17,14 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.config.settings import Settings, get_settings
 from app.core.exceptions import CasUnavailableError
 from app.db.session import get_db
+from app.domains.audit.models import AuditLog
+from app.domains.audit.repository import AuditRepository
 from app.domains.auth.cas import CasIdentity
 from app.domains.auth.dependencies import get_ticket_validator
 from app.domains.auth.models import UserSession
@@ -585,3 +589,104 @@ def test_el_openapi_documenta_las_respuestas_del_single_logout(client: TestClien
     responses = client.get("/openapi.json").json()["paths"][VALIDATE]["post"]["responses"]
 
     assert {"200", "202"} <= set(responses)
+
+
+# --- Auditoria (CU01: "el acceso queda registrado en los logs") ----------------
+
+
+def audit_entries(db_session: Session) -> list[tuple]:
+    """(user, ip, action, result, detail) de cada entrada, en orden."""
+    db_session.expire_all()
+    return [
+        (row.user, row.ip_address, row.action, row.result, row.detail)
+        for row in db_session.scalars(select(AuditLog).order_by(AuditLog.id))
+    ]
+
+
+# TestClient se presenta con esta IP (request.client.host).
+IP = "testclient"
+
+
+def test_un_login_exitoso_queda_auditado(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    login_with(client, tickets)
+
+    assert audit_entries(db_session) == [("5f1a2b3c", IP, "login", "success", None)]
+    [entry] = db_session.scalars(select(AuditLog))
+    assert entry.created_at is not None
+
+
+def test_un_ticket_rechazado_queda_auditado(client: TestClient, db_session: Session):
+    client.get(VALIDATE, params={"ticket": "ST-desconocido"})
+
+    assert audit_entries(db_session) == [(None, IP, "login", "failure", "invalid_ticket")]
+
+
+def test_cas_caido_queda_auditado(client: TestClient, tickets: dict, db_session: Session):
+    tickets["ST-1"] = CasUnavailableError("timeout")
+
+    client.get(VALIDATE, params={"ticket": "ST-1"})
+
+    assert audit_entries(db_session) == [(None, IP, "login", "failure", "cas_unavailable")]
+
+
+@pytest.mark.parametrize("params", [{}, {"ticket": ""}])
+def test_validate_sin_ticket_no_se_audita(
+    client: TestClient, db_session: Session, params: dict
+):
+    """Sin ticket no hubo intento de login: no hay nada que registrar."""
+    client.get(VALIDATE, params=params)
+
+    assert audit_entries(db_session) == []
+
+
+def test_un_logout_queda_auditado(client: TestClient, tickets: dict, db_session: Session):
+    raw = login_with(client, tickets)
+
+    client.get(LOGOUT, headers=cookie_header(**{SESSION_COOKIE: raw}))
+
+    assert audit_entries(db_session)[1:] == [("5f1a2b3c", IP, "logout", "success", None)]
+
+
+def test_un_logout_sin_sesion_queda_auditado_sin_usuario(
+    client: TestClient, db_session: Session
+):
+    client.get(LOGOUT)
+
+    assert audit_entries(db_session) == [(None, IP, "logout", "success", None)]
+
+
+def test_un_single_logout_queda_auditado(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    login_with(client, tickets, "ST-1")
+
+    single_logout(client, "ST-1")
+
+    assert audit_entries(db_session)[1:] == [("5f1a2b3c", IP, "slo", "success", None)]
+
+
+def test_un_single_logout_que_no_cierra_nada_no_se_audita(
+    client: TestClient, db_session: Session
+):
+    single_logout(client, "ST-de-otro-sistema")
+
+    assert audit_entries(db_session) == []
+
+
+def test_si_falla_la_auditoria_igual_se_entra_y_se_sale(
+    client: TestClient, tickets: dict, db_session: Session, monkeypatch
+):
+    def falla(*args, **kwargs):
+        raise OperationalError("INSERT INTO audit_logs", {}, Exception("base caida"))
+
+    monkeypatch.setattr(AuditRepository, "add", falla)
+
+    raw = login_with(client, tickets)
+    me = client.get(ME, headers=cookie_header(**{SESSION_COOKIE: raw}))
+    assert me.status_code == 200
+
+    logout = client.get(LOGOUT, headers=cookie_header(**{SESSION_COOKIE: raw}))
+    assert logout.headers["location"].startswith(f"{CAS_URL}/logout?")
+    assert sessions(db_session) == []

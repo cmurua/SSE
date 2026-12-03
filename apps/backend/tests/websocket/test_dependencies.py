@@ -22,6 +22,8 @@ from starlette.websockets import WebSocketDisconnect
 from app.config.settings import Settings, get_settings
 from app.core.exceptions import websocket_exception_handler
 from app.db.session import get_db
+from app.domains.audit.repository import AuditRepository
+from app.domains.audit.service import AuditService
 from app.domains.auth.cas import FakeTicketValidator
 from app.domains.auth.dependencies import (
     SESSION_REQUIRED_DETAIL,
@@ -103,7 +105,12 @@ def recorder(executed, db_session: Session, settings: Settings) -> RecordingApp:
 
     @contextmanager
     def open_service() -> Iterator[AuthService]:
-        yield AuthService(FakeTicketValidator({}), SessionRepository(db_session), settings)
+        yield AuthService(
+            FakeTicketValidator({}),
+            SessionRepository(db_session),
+            AuditService(AuditRepository(db_session)),
+            settings,
+        )
 
     test_app.dependency_overrides[get_db] = lambda: db_session
     test_app.dependency_overrides[get_settings] = lambda: settings

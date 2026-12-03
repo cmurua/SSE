@@ -127,19 +127,20 @@ def test_touch_de_una_sesion_inexistente_devuelve_false(db_session: Session):
     assert SessionRepository(db_session).touch(_sha256("no-existe"), NOW) is False
 
 
-def test_borrar_la_sesion(db_session: Session):
+def test_borrar_la_sesion_devuelve_su_usuario(db_session: Session):
     repository = SessionRepository(db_session)
     _create(repository)
     _create(repository, cookie="cookie-2", ticket="ST-2")
 
-    assert repository.delete(_sha256("cookie-1")) is True
+    # Lo necesita la auditoria del logout.
+    assert repository.delete(_sha256("cookie-1")) == "5f1a2b3c"
 
     assert repository.get(_sha256("cookie-1")) is None
     assert repository.get(_sha256("cookie-2")) is not None
 
 
-def test_borrar_una_sesion_inexistente_devuelve_false(db_session: Session):
-    assert SessionRepository(db_session).delete(_sha256("no-existe")) is False
+def test_borrar_una_sesion_inexistente_devuelve_none(db_session: Session):
+    assert SessionRepository(db_session).delete(_sha256("no-existe")) is None
 
 
 def test_borrar_por_ticket_devuelve_la_sesion_borrada(db_session: Session):

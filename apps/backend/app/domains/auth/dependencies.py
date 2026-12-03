@@ -20,6 +20,9 @@ from sqlalchemy.orm import Session
 from app.config.settings import Settings, get_settings
 from app.core.exceptions import SessionRequiredError
 from app.db.session import SessionLocal, get_db
+from app.domains.audit.dependencies import get_audit_service
+from app.domains.audit.repository import AuditRepository
+from app.domains.audit.service import AuditService
 from app.domains.auth.cas import CasTicketValidator, TicketValidator
 from app.domains.auth.repository import SessionRepository
 from app.domains.auth.schemas import AuthenticatedUser
@@ -51,9 +54,12 @@ def get_ticket_validator(settings: SettingsDep) -> TicketValidator:
 def get_auth_service(
     db: Annotated[Session, Depends(get_db)],
     validator: Annotated[TicketValidator, Depends(get_ticket_validator)],
+    audit: Annotated[AuditService, Depends(get_audit_service)],
     settings: SettingsDep,
 ) -> AuthService:
-    return AuthService(validator, SessionRepository(db), settings)
+    # `audit` usa la misma sesion de base: FastAPI resuelve get_db una vez
+    # por request.
+    return AuthService(validator, SessionRepository(db), audit, settings)
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
@@ -78,7 +84,9 @@ def get_auth_service_factory(
     @contextmanager
     def open_service() -> Iterator[AuthService]:
         with SessionLocal() as db:
-            yield AuthService(validator, SessionRepository(db), settings)
+            yield AuthService(
+                validator, SessionRepository(db), AuditService(AuditRepository(db)), settings
+            )
 
     return open_service
 

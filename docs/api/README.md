@@ -31,6 +31,11 @@ navegador la manda solo: no hay header `Authorization` ni CORS.
 `login` y `logout` son navegaciones (`window.location`), no `fetch`: tienen
 que terminar en una redireccion a CAS.
 
+Cada validacion de ticket (exitosa o no), cada logout y cada Single Logout
+que cierra una sesion quedan en `audit_logs` (ver
+`docs/architecture/data-model.md`). Un `GET /auth/validate` sin ticket no se
+registra: no hubo intento de login.
+
 ### Sin sesion: 418
 
 Todo endpoint protegido responde **418** si no hay sesion, si vencio o si
