@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setSessionTokens } from "@/services/api/httpClient";
 import { FakeWebSocket } from "@/services/websocket/testing/FakeWebSocket";
 import { createRealtimeSession, type FlushScheduler } from "./useRealtimeSocket";
 
@@ -54,14 +53,13 @@ describe("createRealtimeSession", () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     vi.stubGlobal("WebSocket", FakeWebSocket);
     FakeWebSocket.reset();
-    setSessionTokens({ accessToken: "token", refreshToken: "refresh" });
+    vi.stubGlobal("window", { location: { protocol: "http:", host: "localhost:5173" } });
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    setSessionTokens(null);
   });
 
   it("se conecta a realtime.samples y pide la seleccion al abrir", () => {

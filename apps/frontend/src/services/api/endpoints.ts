@@ -4,9 +4,11 @@
 // para no armar los paths concatenando en cada llamador.
 export const ENDPOINTS = {
   auth: {
+    // /login y /logout son navegaciones (redirigen a CAS), no fetch: ver
+    // features/auth/services/authApi.ts.
     login: "/auth/login",
-    refresh: "/auth/refresh",
     logout: "/auth/logout",
+    me: "/auth/me",
   },
   reactorState: "/reactor-state",
   reactorVariables: "/reactor-data/variables",

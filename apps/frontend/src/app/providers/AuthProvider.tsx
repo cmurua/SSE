@@ -1,25 +1,44 @@
-// Contexto de sesion: usuario, tokens en memoria, isAuthenticated.
-// El frontend SOLO conoce /auth/login, /auth/refresh, /auth/logout de
-// NUESTRO backend; nunca habla directo con el modulo externo de
-// credenciales ni con el futuro SSO real (eso lo resuelve el backend).
-import { useState, type ReactNode } from "react";
-import { setSessionTokens } from "@/services/api/httpClient";
-import { AuthContext } from "./authContext";
+// Contexto de sesion: si hay sesion y de quien es. La sesion es una cookie
+// httpOnly del backend, iniciada con CAS de la UNC: aca no hay tokens. Al
+// montar pregunta a GET /auth/me; login y logout son navegaciones al backend.
+//
+// Navega con window.location y no con el router: por eso puede quedar fuera
+// de BrowserRouter (App.tsx). La logica esta en authSession.ts.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { AuthContext, type AuthContextValue } from "./authContext";
+import {
+  LOADING,
+  loadSession,
+  login,
+  logout,
+  reloadIfRestored,
+  watchSessionExpiry,
+  type AuthState,
+} from "./authSession";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<{ username: string } | null>(null);
+  const [state, setState] = useState<AuthState>(LOADING);
 
-  const login = async (_username: string, _password: string) => {
-    throw new Error("TODO: llamar a services/api via features/auth/services/authApi.ts");
-  };
+  useEffect(() => {
+    // Abortado al desmontar: StrictMode monta dos veces en desarrollo.
+    const controller = new AbortController();
+    void loadSession(controller.signal).then((next) => {
+      if (!controller.signal.aborted) setState(next);
+    });
+    return () => controller.abort();
+  }, []);
 
-  // Limpiar los tokens avisa a lo que depende de la sesion: el WebSocket de
-  // reactor.state se cierra solo (ver useReactorState). Falta revocar el
-  // refresh token en el backend (tarea 1.8).
-  const logout = () => {
-    setSessionTokens(null);
-    setUser(null);
-  };
+  useEffect(() => watchSessionExpiry(state.status), [state.status]);
 
-  return <AuthContext.Provider value={{ user, login, logout }}>{children}</AuthContext.Provider>;
+  useEffect(() => {
+    window.addEventListener("pageshow", reloadIfRestored);
+    return () => window.removeEventListener("pageshow", reloadIfRestored);
+  }, []);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({ status: state.status, user: state.user, error: state.error, login, logout }),
+    [state],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

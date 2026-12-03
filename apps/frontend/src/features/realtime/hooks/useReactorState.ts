@@ -4,9 +4,12 @@
 // Hay UNA sola conexion para toda la app, sin importar cuantos componentes
 // usen el hook: el header y la pantalla de tiempo real leen el mismo store
 // (store/reactorStateStore.ts). La conexion se abre con el primer componente
-// que lo usa y se cierra cuando se desmonta el ultimo, o al cerrar sesion.
+// que lo usa y se cierra cuando se desmonta el ultimo.
+//
+// No mira la sesion: la cookie viaja sola en el handshake y en el GET. Si no
+// hay sesion o se cierra (logout, Single Logout), el servidor cierra con 1008
+// y wsClient avisa a services/api/session.ts, que lleva al login.
 import { useEffect } from "react";
-import { getAccessToken, subscribeToSession } from "@/services/api/httpClient";
 import { WS_EVENT_TYPES, WS_TOPICS } from "@/services/websocket/topics";
 import { createWsClient, type WsClient } from "@/services/websocket/wsClient";
 import {
@@ -28,12 +31,9 @@ let users = 0;
 let client: WsClient | null = null;
 let initialRequest: AbortController | null = null;
 let releaseTimer: ReturnType<typeof setTimeout> | null = null;
-let unsubscribeSession: (() => void) | null = null;
 
 function connect(): void {
-  // Sin sesion no hay a que conectarse: el WS rechazaria con 1008 y el GET
-  // con 401. Se conecta cuando se inicie sesion (ver onSessionChange).
-  if (client !== null || getAccessToken() === null) return;
+  if (client !== null) return;
 
   client = createWsClient(WS_TOPICS.REACTOR_STATE, {
     onEvent: (event) => {
@@ -48,7 +48,7 @@ function connect(): void {
   // El primer mensaje del WS ya trae el estado; el GET va en paralelo para
   // tener el valor aunque el WS tarde o no logre conectar. Si llega tarde, el
   // store lo descarta. Un fallo se ignora: el WS lo cubre, y si la sesion
-  // vencio httpClient ya fuerza el logout.
+  // vencio httpClient ya avisa (418).
   const controller = new AbortController();
   initialRequest = controller;
   realtimeApi
@@ -67,14 +67,6 @@ function disconnect(): void {
   reactorStateStore.reset();
 }
 
-function onSessionChange(): void {
-  // Cualquier cambio de sesion reabre de cero: al hacer logout no queda nada
-  // abierto ni datos de la sesion anterior, y si se inicia otra, la conexion
-  // usa el token nuevo.
-  disconnect();
-  connect();
-}
-
 /** Registra un usuario de la conexion compartida y devuelve la funcion para
  *  soltarlo. Separado del hook para poder probarlo sin montar componentes. */
 export function retainReactorState(): () => void {
@@ -83,10 +75,7 @@ export function retainReactorState(): () => void {
     clearTimeout(releaseTimer);
     releaseTimer = null;
   }
-  if (unsubscribeSession === null) {
-    unsubscribeSession = subscribeToSession(onSessionChange);
-    connect();
-  }
+  connect();
 
   let released = false;
   return () => {
@@ -97,8 +86,6 @@ export function retainReactorState(): () => void {
 
     releaseTimer = setTimeout(() => {
       releaseTimer = null;
-      unsubscribeSession?.();
-      unsubscribeSession = null;
       disconnect();
     }, RELEASE_DELAY_MS);
   };

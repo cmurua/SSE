@@ -1,19 +1,30 @@
 // Unico punto de contacto del frontend con la API REST. Ningun feature debe
-// llamar a `fetch` por su cuenta: aca viven la base URL, la inyeccion del
-// access token y la renovacion transparente ante un 401.
+// llamar a `fetch` por su cuenta: aca viven la base URL, el header CSRF y la
+// deteccion de la sesion vencida.
+//
+// La sesion es una cookie httpOnly que deja el backend al volver de CAS (ver
+// docs/decisions/0003-autenticacion-con-cas.md): el navegador la manda sola,
+// porque el SPA y la API comparten origen. El frontend no ve ni guarda
+// tokens, y no hay nada que renovar: una sesion vencida se recupera pasando
+// de nuevo por CAS.
 //
 // El cliente es un modulo plano y no un hook, porque lo consumen los services
-// de cada feature (features/*/services/*.ts), que no son componentes. Por eso
-// la sesion se registra con `setSessionTokens()` en vez de leerse de un
-// contexto de React: AuthProvider empuja los tokens aca al iniciar sesion.
-import { ENDPOINTS } from "./endpoints";
+// de cada feature (features/*/services/*.ts), que no son componentes.
+import { notifySessionExpired } from "./session";
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+// Relativa (/api/v1): mismo origen. El valor por defecto es el mismo que el
+// de .env.example, para que un clon sin .env (p. ej. al correr los tests)
+// arme URLs validas.
+export const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
-export interface SessionTokens {
-  accessToken: string;
-  refreshToken: string;
-}
+// Convencion de `connect-cas2`, la libreria de los templates de la UNC: un
+// request AJAX sin sesion recibe 418 (app/domains/auth/dependencies.py).
+export const SESSION_EXPIRED_STATUS = 418;
+
+// El backend rechaza con 403 un POST/PUT/PATCH/DELETE sin este header: es su
+// defensa CSRF (app/main.py). Se manda en todos los requests, como los
+// templates de la UNC, para no tener que pensar en cuales hace falta.
+const AJAX_HEADER = "X-Client-Ajax";
 
 /** Error de una respuesta no exitosa. Lleva el status para que el llamador
  *  pueda distinguir un 404 de un 500 sin parsear el mensaje. */
@@ -28,115 +39,6 @@ export class ApiError extends Error {
   }
 }
 
-// --------------------------------------------------------------------------
-// Sesion en memoria
-// --------------------------------------------------------------------------
-// Deliberadamente NO en localStorage: un token accesible desde JS es robable
-// por cualquier XSS. Vivir en memoria implica que un F5 cierra la sesion, que
-// es el precio aceptado hasta que exista una decision sobre cookies httpOnly.
-let accessToken: string | null = null;
-let refreshToken: string | null = null;
-let onAuthFailure: (() => void) | null = null;
-const sessionListeners = new Set<() => void>();
-
-export function setSessionTokens(tokens: SessionTokens | null): void {
-  accessToken = tokens?.accessToken ?? null;
-  refreshToken = tokens?.refreshToken ?? null;
-  for (const listener of sessionListeners) listener();
-}
-
-export function getAccessToken(): string | null {
-  return accessToken;
-}
-
-/** Callback que se dispara cuando la sesion ya no se puede recuperar (el
- *  refresh fallo). AuthProvider lo usa para forzar el logout y redirigir. */
-export function setOnAuthFailure(handler: (() => void) | null): void {
-  onAuthFailure = handler;
-}
-
-/** Avisa cada vez que se inicia o se cierra la sesion (incluido el logout
- *  forzado). Lo usan las conexiones que viven mas alla de una request, como
- *  los WebSocket, para cerrarse al hacer logout. Una renovacion del access
- *  token NO avisa: la sesion sigue siendo la misma. Devuelve la funcion para
- *  desuscribirse. */
-export function subscribeToSession(listener: () => void): () => void {
-  sessionListeners.add(listener);
-  return () => sessionListeners.delete(listener);
-}
-
-/** Cierra una sesion que ya no se puede recuperar. Exportado para el cliente
- *  WebSocket, que se entera de un token rechazado por el codigo de cierre y
- *  no por un 401. */
-export function forceLogout(): void {
-  setSessionTokens(null);
-  onAuthFailure?.();
-}
-
-// --------------------------------------------------------------------------
-// Renovacion de token
-// --------------------------------------------------------------------------
-// Un unico refresh en vuelo a la vez. Si diez requests reciben 401 casi
-// simultaneamente, las diez esperan la MISMA promesa en vez de disparar diez
-// POST /auth/refresh: esa "tormenta de refresh" no solo es trafico inutil,
-// sino que con refresh tokens rotativos las renovaciones concurrentes se
-// invalidan entre si y terminan cerrando la sesion.
-let refreshInFlight: Promise<string | null> | null = null;
-
-// Endpoints que nunca deben disparar el ciclo de refresh: un 401 en login es
-// "credenciales incorrectas", y reintentarlo tras un refresh no tiene sentido.
-// El propio /auth/refresh se excluye para no recursar.
-const NO_REFRESH_PATHS: readonly string[] = [
-  ENDPOINTS.auth.login,
-  ENDPOINTS.auth.refresh,
-];
-
-async function requestNewAccessToken(): Promise<string | null> {
-  // Vacio en la sesion de desarrollo (devSession.ts), que no tiene refresh.
-  if (!refreshToken) return null;
-
-  // fetch directo y no `request()`: pasar por el cliente haria que un 401 del
-  // propio refresh volviera a intentar refrescar, en bucle.
-  const response = await fetch(buildUrl(ENDPOINTS.auth.refresh), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh_token: refreshToken }),
-  });
-
-  if (!response.ok) return null;
-
-  const data = (await response.json()) as {
-    access_token?: string;
-    refresh_token?: string;
-  };
-  if (!data.access_token) return null;
-
-  accessToken = data.access_token;
-  // El backend puede rotar el refresh token en cada renovacion; si lo hace,
-  // quedarse con el viejo dejaria la sesion muerta en la proxima renovacion.
-  if (data.refresh_token) refreshToken = data.refresh_token;
-
-  return accessToken;
-}
-
-/** Renueva el access token, o null si la sesion no se puede recuperar.
- *  Exportado para el cliente WebSocket, que ante un cierre 4401 renueva por
- *  aca y comparte el mismo refresh en vuelo que las requests REST. */
-export function refreshAccessToken(): Promise<string | null> {
-  if (refreshInFlight !== null) return refreshInFlight;
-
-  refreshInFlight = requestNewAccessToken()
-    .catch(() => null) // Un refresh caido es una sesion no recuperable, no un throw.
-    .finally(() => {
-      refreshInFlight = null;
-    });
-
-  return refreshInFlight;
-}
-
-// --------------------------------------------------------------------------
-// Request
-// --------------------------------------------------------------------------
 export interface RequestOptions {
   params?: Record<string, unknown>;
   signal?: AbortSignal;
@@ -172,57 +74,33 @@ async function parseBody(response: Response): Promise<unknown> {
   }
 }
 
-function send(
+/** La respuesta del backend. Un 418 avisa que se cerro la sesion y lanza
+ *  ApiError(418); cualquier otro status lo decide el llamador. */
+async function send(
   method: "GET" | "POST",
   path: string,
   body: unknown,
   options?: RequestOptions,
 ): Promise<Response> {
-  const headers: Record<string, string> = {};
-  if (accessToken !== null) headers.Authorization = `Bearer ${accessToken}`;
+  const headers: Record<string, string> = { [AJAX_HEADER]: "1" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
-  return fetch(buildUrl(path, options?.params), {
+  const response = await fetch(buildUrl(path, options?.params), {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
+    // Es el valor por defecto de fetch; explicito porque la sesion depende
+    // de que la cookie viaje.
+    credentials: "same-origin",
     signal: options?.signal,
   });
-}
 
-/** La respuesta final, despues de renovar el token si hizo falta. Lanza
- *  ApiError(401) si la sesion no se pudo recuperar; cualquier otro status
- *  lo decide el llamador. */
-async function sendWithRefresh(
-  method: "GET" | "POST",
-  path: string,
-  body: unknown,
-  options?: RequestOptions,
-): Promise<Response> {
-  let response = await send(method, path, body, options);
-
-  if (response.status === 401 && !NO_REFRESH_PATHS.includes(path)) {
-    const renewed = await refreshAccessToken();
-
-    if (renewed === null) {
-      // No hay forma de recuperar la sesion: se propaga el error Y se fuerza
-      // el logout, para que la UI no quede mostrando datos de una sesion
-      // que ya no existe.
-      forceLogout();
-      throw new ApiError(401, await parseBody(response), "Sesion expirada");
-    }
-
-    // Un unico reintento. Si vuelve a dar 401 con un token recien emitido, el
-    // problema no es la expiracion (falta de permisos, token revocado), y
-    // reintentar en bucle solo esconderia el error.
-    response = await send(method, path, body, options);
-
-    if (response.status === 401) {
-      forceLogout();
-      throw new ApiError(401, await parseBody(response), "Sesion expirada");
-    }
+  if (response.status === SESSION_EXPIRED_STATUS) {
+    // Se avisa Y se rechaza: la UI vuelve al login, y el llamador no queda
+    // esperando datos que no van a llegar.
+    notifySessionExpired();
+    throw new ApiError(response.status, await parseBody(response), "Sesion inexistente o vencida");
   }
-
   return response;
 }
 
@@ -232,18 +110,19 @@ async function request<T>(
   body: unknown,
   options?: RequestOptions,
 ): Promise<T> {
-  const response = await sendWithRefresh(method, path, body, options);
+  const response = await send(method, path, body, options);
   const parsed = await parseBody(response);
   if (!response.ok) throw new ApiError(response.status, parsed);
 
   return parsed as T;
 }
 
-/** GET de un archivo (p. ej. el CSV de un historico). Un `<a href>` no
- *  manda el token, por eso la descarga pasa por aca: mismo header y misma
- *  renovacion que el resto. Un error trae el cuerpo parseado, como `get`. */
+/** GET de un archivo (p. ej. el CSV de un historico). Pasa por aca y no por
+ *  un `<a href>` para que un error (sesion vencida, operacion inexistente)
+ *  se pueda mostrar en la pantalla. Un error trae el cuerpo parseado, como
+ *  `get`. */
 async function requestBlob(path: string, options?: RequestOptions): Promise<Blob> {
-  const response = await sendWithRefresh("GET", path, undefined, options);
+  const response = await send("GET", path, undefined, options);
   if (!response.ok) throw new ApiError(response.status, await parseBody(response));
   return response.blob();
 }

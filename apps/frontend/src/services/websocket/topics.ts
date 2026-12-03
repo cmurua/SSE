@@ -6,8 +6,8 @@ export const WS_TOPICS = {
 
 export type WsTopic = (typeof WS_TOPICS)[keyof typeof WS_TOPICS];
 
-// Endpoint de cada topico, relativo a VITE_WS_BASE_URL (que ya incluye
-// /api/v1). Ver la tabla "Topicos" en docs/architecture/websocket-protocol.md.
+// Endpoint de cada topico, relativo a la base WS (wsBaseUrl() en
+// wsClient.ts, que ya incluye /api/v1). Ver la tabla "Topicos" en docs/architecture/websocket-protocol.md.
 export const WS_TOPIC_PATHS: Record<WsTopic, string> = {
   [WS_TOPICS.REALTIME_SAMPLES]: "/realtime/ws",
   [WS_TOPICS.REACTOR_STATE]: "/reactor-state/ws",
@@ -26,15 +26,10 @@ export const WS_EVENT_TYPES = {
 // Debe reflejar app/websocket/events.py::WSCloseCode. Que hacer ante cada
 // uno: docs/architecture/websocket-protocol.md.
 export const WS_CLOSE_CODES = {
-  POLICY_VIOLATION: 1008, // token ausente/invalido: volver al login
+  POLICY_VIOLATION: 1008, // sin sesion, vencida o cerrada (logout, Single Logout): volver al login
   TRY_AGAIN_LATER: 1013, // cliente lento: reconectar con backoff
-  TOKEN_EXPIRED: 4401, // renovar con el refresh token y reconectar
   REACTOR_NOT_OPERATING: 4409, // realtime.samples: esperar sermo=true en reactor.state
 } as const;
-
-// Nombre fijado por RFC 6750 2.3; el backend lo lee en
-// app/websocket/dependencies.py::ACCESS_TOKEN_QUERY_PARAM.
-export const WS_ACCESS_TOKEN_PARAM = "access_token";
 
 // Unico mensaje que el cliente puede mandar, solo en realtime.samples. Ver
 // "realtime.samples" en docs/architecture/websocket-protocol.md.
