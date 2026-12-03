@@ -1,18 +1,13 @@
-// Flujo de renovacion transparente del access token. Lo que se prueba no es
-// "fetch funciona", sino que un token vencido se renueva sin que el llamador
-// se entere: la promesa que devuelve httpClient resuelve con los datos, no
-// rechaza.
+// La sesion es una cookie del backend: lo que se prueba es que cada request
+// la deja viajar (credentials) con el header CSRF, y que un 418 avisa que se
+// cerro la sesion.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  API_BASE_URL,
-  ApiError,
-  httpClient,
-  getAccessToken,
-  setOnAuthFailure,
-  setSessionTokens,
-} from "./httpClient";
+import { API_BASE_URL, ApiError, httpClient } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
+import { notifySessionExpired } from "./session";
+
+vi.mock("./session", () => ({ notifySessionExpired: vi.fn() }));
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -25,37 +20,46 @@ function jsonResponse(body: unknown, status = 200): Response {
 // sin esto las aserciones sobre la URL y los headers no compilan con `tsc -b`.
 const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 
-/** Header Authorization con el que se llamo a fetch en la llamada `index`. */
-function authHeaderOf(index: number): string | undefined {
-  const init = fetchMock.mock.calls[index][1];
-  return (init.headers as Record<string, string>).Authorization;
+function initOf(index: number): RequestInit {
+  return fetchMock.mock.calls[index][1];
 }
 
-/** Cuerpo JSON con el que se llamo a fetch en la llamada `index`. */
-function jsonBodyOf(index: number): unknown {
-  return JSON.parse(fetchMock.mock.calls[index][1].body as string);
+function headersOf(index: number): Record<string, string> {
+  return initOf(index).headers as Record<string, string>;
 }
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockReset();
-  setSessionTokens({ accessToken: "token-vencido", refreshToken: "refresh-valido" });
-  setOnAuthFailure(null);
+  vi.mocked(notifySessionExpired).mockReset();
 });
 
 afterEach(() => {
-  setSessionTokens(null);
-  setOnAuthFailure(null);
   vi.unstubAllGlobals();
 });
 
 describe("httpClient", () => {
-  it("inyecta el access token en el header Authorization", async () => {
+  it("manda la cookie y el header X-Client-Ajax, sin Authorization", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
 
     await httpClient.get("/reactor-state");
 
-    expect(authHeaderOf(0)).toBe("Bearer token-vencido");
+    expect(initOf(0).credentials).toBe("same-origin");
+    expect(headersOf(0)["X-Client-Ajax"]).toBe("1");
+    expect(headersOf(0)).not.toHaveProperty("Authorization");
+  });
+
+  it("un POST tambien lleva X-Client-Ajax, y el cuerpo en JSON", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+
+    await httpClient.post(ENDPOINTS.exportsLog, { format: "csv" });
+
+    expect(initOf(0).method).toBe("POST");
+    expect(headersOf(0)).toMatchObject({
+      "X-Client-Ajax": "1",
+      "Content-Type": "application/json",
+    });
+    expect(JSON.parse(initOf(0).body as string)).toEqual({ format: "csv" });
   });
 
   it("arma la query string salteando los filtros vacios", async () => {
@@ -70,132 +74,53 @@ describe("httpClient", () => {
     );
   });
 
-  it("ante un 401 refresca y reintenta la request original, de forma transparente", async () => {
-    fetchMock
-      // 1. La request original, con el token vencido.
-      .mockResolvedValueOnce(jsonResponse({ detail: "token expirado" }, 401))
-      // 2. El refresh.
-      .mockResolvedValueOnce(jsonResponse({ access_token: "token-nuevo" }))
-      // 3. El reintento.
-      .mockResolvedValueOnce(jsonResponse({ operations: ["OP-2026-001"] }));
+  it("un 418 avisa que se cerro la sesion y rechaza con ApiError", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "Sesión inexistente o vencida" }, 418));
 
-    const data = await httpClient.get<{ operations: string[] }>(
-      ENDPOINTS.historicals.operations,
-    );
+    const result = httpClient.get("/reactor-state");
 
-    // El llamador recibe los datos: no percibio la renovacion.
-    expect(data).toEqual({ operations: ["OP-2026-001"] });
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-
-    // El refresh fue al endpoint correcto, con el refresh token.
-    expect(fetchMock.mock.calls[1][0]).toBe(`${API_BASE_URL}${ENDPOINTS.auth.refresh}`);
-    expect(jsonBodyOf(1)).toEqual({ refresh_token: "refresh-valido" });
-
-    // El reintento usa el token NUEVO, no el vencido.
-    expect(authHeaderOf(0)).toBe("Bearer token-vencido");
-    expect(authHeaderOf(2)).toBe("Bearer token-nuevo");
-    expect(getAccessToken()).toBe("token-nuevo");
+    await expect(result).rejects.toBeInstanceOf(ApiError);
+    await expect(result).rejects.toMatchObject({ status: 418 });
+    expect(notifySessionExpired).toHaveBeenCalledOnce();
+    // Sin reintentos: no hay nada que renovar.
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it("guarda el refresh token rotado que devuelve el backend", async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({}, 401))
-      .mockResolvedValueOnce(
-        jsonResponse({ access_token: "token-nuevo", refresh_token: "refresh-rotado" }),
-      )
-      .mockResolvedValueOnce(jsonResponse({ ok: true }))
-      // Segundo ciclo, para ver con que refresh token se renueva.
-      .mockResolvedValueOnce(jsonResponse({}, 401))
-      .mockResolvedValueOnce(jsonResponse({ access_token: "token-3" }))
-      .mockResolvedValueOnce(jsonResponse({ ok: true }));
+  it("un 418 sin cuerpo JSON tambien avisa", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("I'm a teapot", { status: 418 }));
 
-    await httpClient.get("/reactor-state");
-    await httpClient.get("/reactor-state");
-
-    expect(jsonBodyOf(4)).toEqual({ refresh_token: "refresh-rotado" });
-  });
-
-  it("encola las requests concurrentes detras de un unico refresh", async () => {
-    // Las cuatro requests fallan con 401 antes de que ninguna termine de
-    // refrescar: sin single-flight se dispararian cuatro POST /auth/refresh.
-    fetchMock.mockImplementation((url, init) => {
-      if (url.endsWith(ENDPOINTS.auth.refresh)) {
-        return Promise.resolve(jsonResponse({ access_token: "token-nuevo" }));
-      }
-      const header = (init.headers as Record<string, string>).Authorization;
-      return Promise.resolve(
-        header === "Bearer token-nuevo"
-          ? jsonResponse({ ok: true })
-          : jsonResponse({ detail: "expirado" }, 401),
-      );
+    await expect(httpClient.get("/reactor-state")).rejects.toMatchObject({
+      status: 418,
+      body: "I'm a teapot",
     });
-
-    const results = await Promise.all([
-      httpClient.get("/reactor-state"),
-      httpClient.get("/realtime/status"),
-      httpClient.get(ENDPOINTS.historicals.operations),
-      httpClient.get(ENDPOINTS.exportsLog),
-    ]);
-
-    expect(results).toEqual([{ ok: true }, { ok: true }, { ok: true }, { ok: true }]);
-
-    const refreshCalls = fetchMock.mock.calls.filter(([url]) =>
-      url.endsWith(ENDPOINTS.auth.refresh),
-    );
-    expect(refreshCalls).toHaveLength(1);
+    expect(notifySessionExpired).toHaveBeenCalledOnce();
   });
 
-  it("si el refresh falla, propaga el error y fuerza el logout", async () => {
-    const onAuthFailure = vi.fn();
-    setOnAuthFailure(onAuthFailure);
+  it("un error de red se propaga sin avisar nada de la sesion", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
+    await expect(httpClient.get("/reactor-state")).rejects.toBeInstanceOf(TypeError);
+    expect(notifySessionExpired).not.toHaveBeenCalled();
+  });
+
+  it("propaga los demas errores sin tocar la sesion", async () => {
     fetchMock
-      .mockResolvedValueOnce(jsonResponse({}, 401))
-      .mockResolvedValueOnce(jsonResponse({ detail: "refresh invalido" }, 401));
-
-    await expect(httpClient.get("/reactor-state")).rejects.toBeInstanceOf(ApiError);
-
-    // No hubo reintento de la request original: 2 llamadas, no 3.
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(onAuthFailure).toHaveBeenCalledOnce();
-    expect(getAccessToken()).toBeNull();
-  });
-
-  it("no reintenta mas de una vez: un 401 tras refrescar cierra la sesion", async () => {
-    const onAuthFailure = vi.fn();
-    setOnAuthFailure(onAuthFailure);
-
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({}, 401))
-      .mockResolvedValueOnce(jsonResponse({ access_token: "token-nuevo" }))
-      // El reintento vuelve a dar 401: no es expiracion, es otra cosa.
-      .mockResolvedValueOnce(jsonResponse({ detail: "sin permisos" }, 401));
-
-    await expect(httpClient.get("/reactor-state")).rejects.toBeInstanceOf(ApiError);
-
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(onAuthFailure).toHaveBeenCalledOnce();
-  });
-
-  it("no intenta refrescar ante un 401 de login", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "credenciales invalidas" }, 401));
-
-    await expect(
-      httpClient.post(ENDPOINTS.auth.login, { username: "a", password: "b" }),
-    ).rejects.toBeInstanceOf(ApiError);
-
-    // Una sola llamada: un login rechazado no es una sesion vencida.
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("propaga los errores que no son 401 sin tocar la sesion", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "no existe" }, 404));
+      .mockResolvedValueOnce(jsonResponse({ detail: "no existe" }, 404))
+      .mockResolvedValueOnce(jsonResponse({ detail: "Falta el header X-Client-Ajax" }, 403))
+      .mockResolvedValueOnce(new Response("Internal Server Error", { status: 500 }));
 
     await expect(httpClient.get("/historicals/operations/OP-9999")).rejects.toMatchObject({
       status: 404,
       body: { detail: "no existe" },
     });
-    expect(getAccessToken()).toBe("token-vencido");
+    await expect(httpClient.post(ENDPOINTS.exportsLog, {})).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(httpClient.get("/reactor-state")).rejects.toMatchObject({
+      status: 500,
+      body: "Internal Server Error",
+    });
+    expect(notifySessionExpired).not.toHaveBeenCalled();
   });
 });
 
@@ -204,7 +129,7 @@ describe("httpClient.getBlob (descarga de archivos)", () => {
     return new Response(text, { status: 200, headers: { "content-type": "text/csv; charset=utf-8" } });
   }
 
-  it("devuelve el archivo como Blob, con el token y los parametros", async () => {
+  it("devuelve el archivo como Blob, con la cookie y los parametros", async () => {
     fetchMock.mockResolvedValueOnce(csvResponse("timestamp;POTM4 [W]\r\n"));
 
     const blob = await httpClient.getBlob("/historicals/operations/OP-1/samples.csv", {
@@ -216,19 +141,17 @@ describe("httpClient.getBlob (descarga de archivos)", () => {
     expect(fetchMock.mock.calls[0][0]).toBe(
       `${API_BASE_URL}/historicals/operations/OP-1/samples.csv?variables=POTM4&start=0`,
     );
-    expect(authHeaderOf(0)).toBe("Bearer token-vencido");
+    expect(initOf(0).credentials).toBe("same-origin");
+    expect(headersOf(0)["X-Client-Ajax"]).toBe("1");
   });
 
-  it("ante un 401 renueva el token y reintenta, igual que get", async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ detail: "token expirado" }, 401))
-      .mockResolvedValueOnce(jsonResponse({ access_token: "token-nuevo" }))
-      .mockResolvedValueOnce(csvResponse("ok"));
+  it("un 418 avisa que se cerro la sesion, igual que get", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "Sesión inexistente o vencida" }, 418));
 
-    const blob = await httpClient.getBlob("/historicals/operations/OP-1/samples.csv");
-
-    expect(await blob.text()).toBe("ok");
-    expect(authHeaderOf(2)).toBe("Bearer token-nuevo");
+    await expect(
+      httpClient.getBlob("/historicals/operations/OP-1/samples.csv"),
+    ).rejects.toMatchObject({ status: 418 });
+    expect(notifySessionExpired).toHaveBeenCalledOnce();
   });
 
   it("un error trae el status y el cuerpo parseado", async () => {

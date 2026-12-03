@@ -24,10 +24,9 @@ async function load() {
   const getReactorState = vi.fn<() => Promise<ReactorState>>(() => new Promise(() => {}));
   vi.doMock("../services/realtimeApi", () => ({ realtimeApi: { getReactorState } }));
 
-  const http = await import("@/services/api/httpClient");
   const hook = await import("./useReactorState");
   const { reactorStateStore } = await import("@/store/reactorStateStore");
-  return { ...http, ...hook, store: reactorStateStore, getReactorState };
+  return { ...hook, store: reactorStateStore, getReactorState };
 }
 
 describe("retainReactorState", () => {
@@ -35,6 +34,7 @@ describe("retainReactorState", () => {
     vi.useFakeTimers();
     vi.stubGlobal("WebSocket", FakeWebSocket);
     FakeWebSocket.reset();
+    vi.stubGlobal("window", { location: { protocol: "http:", host: "localhost:5173" } });
   });
 
   afterEach(() => {
@@ -46,7 +46,6 @@ describe("retainReactorState", () => {
   it("pide el estado inicial por REST y lo actualiza en vivo por WebSocket", async () => {
     const m = await load();
     m.getReactorState.mockResolvedValue(STOPPED);
-    m.setSessionTokens({ accessToken: "token", refreshToken: "refresh" });
 
     m.retainReactorState();
     await vi.advanceTimersByTimeAsync(0);
@@ -61,7 +60,6 @@ describe("retainReactorState", () => {
 
   it("perder la conexion no se muestra como detenido, y reconecta solo", async () => {
     const m = await load();
-    m.setSessionTokens({ accessToken: "token", refreshToken: "refresh" });
     m.retainReactorState();
     FakeWebSocket.last().serverOpen();
     FakeWebSocket.last().serverSend({ type: "state_changed", data: OPERATING });
@@ -78,7 +76,6 @@ describe("retainReactorState", () => {
 
   it("comparte una sola conexion entre todos los que lo usan", async () => {
     const m = await load();
-    m.setSessionTokens({ accessToken: "token", refreshToken: "refresh" });
 
     const releaseA = m.retainReactorState();
     const releaseB = m.retainReactorState();
@@ -93,7 +90,6 @@ describe("retainReactorState", () => {
 
   it("cierra el socket cuando se desmonta el ultimo componente", async () => {
     const m = await load();
-    m.setSessionTokens({ accessToken: "token", refreshToken: "refresh" });
     const release = m.retainReactorState();
     const ws = FakeWebSocket.last();
     ws.serverOpen();
@@ -108,7 +104,6 @@ describe("retainReactorState", () => {
 
   it("no cierra si otro componente lo toma durante la espera (navegacion)", async () => {
     const m = await load();
-    m.setSessionTokens({ accessToken: "token", refreshToken: "refresh" });
     m.retainReactorState()();
     m.retainReactorState();
 
@@ -117,39 +112,10 @@ describe("retainReactorState", () => {
     expect(FakeWebSocket.last().closedByClientWith).toBeNull();
   });
 
-  it("cierra el socket y olvida el estado al hacer logout", async () => {
-    const m = await load();
-    m.setSessionTokens({ accessToken: "token", refreshToken: "refresh" });
-    m.retainReactorState();
-    const ws = FakeWebSocket.last();
-    ws.serverOpen();
-    ws.serverSend({ type: "state_changed", data: OPERATING });
-
-    m.setSessionTokens(null);
-    expect(ws.closedByClientWith).toBe(1000);
-    expect(m.store.getSnapshot().state).toBeNull();
-    expect(m.store.getSnapshot().sermo).toBeNull();
-
-    vi.advanceTimersByTime(60_000);
-    expect(FakeWebSocket.instances).toHaveLength(1);
-  });
-
-  it("sin sesion no conecta, y conecta al iniciarla", async () => {
-    const m = await load();
-    m.retainReactorState();
-    expect(FakeWebSocket.instances).toHaveLength(0);
-    expect(m.getReactorState).not.toHaveBeenCalled();
-
-    m.setSessionTokens({ accessToken: "token", refreshToken: "refresh" });
-    expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(m.getReactorState).toHaveBeenCalledOnce();
-  });
-
   it("descarta un GET que responde despues del primer evento del WebSocket", async () => {
     const m = await load();
     let resolveGet!: (state: ReactorState) => void;
     m.getReactorState.mockReturnValue(new Promise((resolve) => (resolveGet = resolve)));
-    m.setSessionTokens({ accessToken: "token", refreshToken: "refresh" });
     m.retainReactorState();
 
     FakeWebSocket.last().serverOpen();

@@ -8,24 +8,14 @@ cp .env.example .env
 npm run dev
 ```
 
-### Sesion de desarrollo (mientras no exista el login)
+### Sesion
 
-> **En transicion.** El login va a ser con el Autenticador de la UNC (CAS)
-> y una sesion de servidor por cookie (ADR 0003): desaparecen el access token
-> y el refresh token. Lo que sigue describe el mecanismo provisorio que
-> todavia corre en el codigo; se reescribe en la tarea 1.13.
-
-Todo lo protegido (REST y WebSocket) exige un access token, y el login
-todavia no funciona (tareas 1.4, 1.5, 1.7 y 1.8). Para probar mientras tanto,
-el backend emite un token de desarrollo:
-
-```
-docker compose exec backend python /scripts/dev/access_token.py
-```
-
-Copiarlo a `VITE_DEV_ACCESS_TOKEN` en `.env` y reiniciar `npm run dev`. Dura
-8 h (`--minutes` para cambiarlo); al vencer, la sesion se cierra porque no hay
-refresh token. Ver `src/services/api/devSession.ts`.
+El SSE se usa siempre por `http://localhost:5173`: el proxy de Vite manda
+`/api` (REST y WebSocket) al backend (`API_PROXY_TARGET`), asi que el SPA y la
+API comparten origen y la cookie de sesion viaja sola. El login pasa por el
+Autenticador de la UNC (CAS); en local, por el mock de `docker compose`
+(`http://localhost:8081`), que entra sin contrasena. El frontend no guarda
+tokens: ver `src/app/providers/AuthProvider.tsx` y ADR 0003.
 
 ## Tests
 

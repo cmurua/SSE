@@ -104,6 +104,11 @@ services:
       context: ./apps/frontend
       dockerfile: ../../infra/docker/frontend.Dockerfile
     env_file: apps/frontend/.env
+    environment:
+      # El proxy de Vite manda /api al backend por el nombre del servicio: el
+      # navegador usa un solo origen, http://localhost:5173. Fijo aca porque
+      # dentro de Compose no cambia; pisa al del .env.
+      API_PROXY_TARGET: http://backend:8000
     depends_on:
       backend:
         condition: service_healthy

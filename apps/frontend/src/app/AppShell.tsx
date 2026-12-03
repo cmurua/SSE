@@ -3,7 +3,7 @@
 // <Outlet/> en vez de children por prop y <NavLink> en vez de onNav().
 // El indicador SERMO vive en su propio archivo (SermoIndicator.tsx) y el
 // selector de idioma en components/ui/LanguageSelector.tsx (tarea 7.2).
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuthContext } from "./providers/authContext";
 import { SermoIndicator } from "./SermoIndicator";
@@ -21,14 +21,8 @@ const navlinkClass = ({ isActive }: { isActive: boolean }) =>
   "navlink" + (isActive ? " active" : "");
 
 export function AppShell() {
-  const { t } = useTranslation("common");
-  const { user, logout } = useAuthContext();
-  const navigate = useNavigate();
-
-  const handleLogout = () => {
-    logout();
-    navigate("/login");
-  };
+  const { t } = useTranslation(["common", "auth"]);
+  const { user, error, logout } = useAuthContext();
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -57,7 +51,7 @@ export function AppShell() {
             {user && (
               <div className="hidden md:flex items-center gap-2 text-[13px]">
                 <span className="text-white/85">
-                  {t("nav.welcome")}, {user.username}
+                  {t("nav.welcome")}, {user.fullName}
                 </span>
               </div>
             )}
@@ -72,7 +66,7 @@ export function AppShell() {
             </Link>
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={logout}
               aria-label={t("nav.logout")}
               className="flex items-center gap-1.5 text-[13px] text-white/85 hover:text-white whitespace-nowrap"
             >
@@ -88,6 +82,11 @@ export function AppShell() {
       {/* Page */}
       <main className="flex-1">
         <div className="max-w-[1400px] mx-auto px-6 py-6">
+          {error && (
+            <p role="alert" className="text-bad text-[13px] mb-4">
+              {t("auth:sessionCheckFailed")}
+            </p>
+          )}
           <Outlet />
         </div>
       </main>

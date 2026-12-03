@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { forceLogout, refreshAccessToken, setSessionTokens } from "@/services/api/httpClient";
+import { notifySessionExpired } from "@/services/api/session";
 import { FakeWebSocket } from "./testing/FakeWebSocket";
 import { WS_CLOSE_CODES, WS_TOPICS } from "./topics";
 import {
@@ -8,13 +8,10 @@ import {
   createWsClient,
   type WsEvent,
   type WsStatus,
+  wsBaseUrl,
 } from "./wsClient";
 
-vi.mock("@/services/api/httpClient", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/services/api/httpClient")>()),
-  refreshAccessToken: vi.fn(),
-  forceLogout: vi.fn(),
-}));
+vi.mock("@/services/api/session", () => ({ notifySessionExpired: vi.fn() }));
 
 function setup() {
   const events: WsEvent[] = [];
@@ -33,38 +30,35 @@ describe("createWsClient", () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     vi.stubGlobal("WebSocket", FakeWebSocket);
     FakeWebSocket.reset();
-    setSessionTokens({ accessToken: "token-1", refreshToken: "refresh-1" });
+    vi.stubGlobal("window", { location: { protocol: "http:", host: "localhost:5173" } });
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    vi.mocked(refreshAccessToken).mockReset();
-    vi.mocked(forceLogout).mockReset();
-    setSessionTokens(null);
+    vi.mocked(notifySessionExpired).mockReset();
   });
 
-  it("se conecta al endpoint del topico con el access token en la query", () => {
+  it("se conecta al endpoint del topico en el origen de la pagina, sin token", () => {
     const { client, statuses } = setup();
     client.connect();
 
-    const url = new URL(FakeWebSocket.last().url);
-    expect(url.pathname.endsWith("/reactor-state/ws")).toBe(true);
-    expect(url.searchParams.get("access_token")).toBe("token-1");
+    // La sesion viaja en la cookie del handshake, no en la URL.
+    expect(FakeWebSocket.last().url).toBe("ws://localhost:5173/api/v1/reactor-state/ws");
     expect(statuses).toEqual(["connecting"]);
 
     FakeWebSocket.last().serverOpen();
     expect(client.status).toBe("open");
   });
 
-  it("no intenta conectarse sin sesion", () => {
-    setSessionTokens(null);
-    const { client } = setup();
-    client.connect();
-
-    expect(FakeWebSocket.instances).toHaveLength(0);
-    expect(client.status).toBe("closed");
+  it("deriva ws o wss del protocolo de la pagina", () => {
+    expect(wsBaseUrl({ protocol: "http:", host: "localhost:5173" })).toBe(
+      "ws://localhost:5173/api/v1",
+    );
+    expect(wsBaseUrl({ protocol: "https:", host: "sse.unc.edu.ar" })).toBe(
+      "wss://sse.unc.edu.ar/api/v1",
+    );
   });
 
   it("entrega los eventos parseados y descarta lo que no respeta el sobre", () => {
@@ -152,7 +146,7 @@ describe("createWsClient", () => {
     ws.networkError();
     expect(client.status).toBe("open");
     ws.serverClose(WS_CLOSE_CODES.POLICY_VIOLATION);
-    expect(forceLogout).toHaveBeenCalledOnce();
+    expect(notifySessionExpired).toHaveBeenCalledOnce();
   });
 
   it("una conexion abierta no se abandona por el timeout de conexion", () => {
@@ -165,15 +159,40 @@ describe("createWsClient", () => {
     expect(FakeWebSocket.last().closedByClientWith).toBeNull();
   });
 
-  it("ante 1008 no reintenta y termina la sesion", () => {
+  it("ante 1008 avisa que se cerro la sesion y no reintenta", () => {
+    const { client } = setup();
+    client.connect();
+    FakeWebSocket.last().serverOpen();
+    // Logout o Single Logout: el backend cierra los sockets de la sesion.
+    FakeWebSocket.last().serverClose(WS_CLOSE_CODES.POLICY_VIOLATION);
+
+    expect(client.status).toBe("closed");
+    expect(notifySessionExpired).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it("un 1008 en el handshake (sin sesion) tampoco reintenta", () => {
     const { client } = setup();
     client.connect();
     FakeWebSocket.last().serverClose(WS_CLOSE_CODES.POLICY_VIOLATION);
 
     expect(client.status).toBe("closed");
-    expect(forceLogout).toHaveBeenCalledOnce();
+    expect(notifySessionExpired).toHaveBeenCalledOnce();
     vi.advanceTimersByTime(60_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it("ante 1013 reconecta con backoff", () => {
+    const { client } = setup();
+    client.connect();
+    FakeWebSocket.last().serverOpen();
+    FakeWebSocket.last().serverClose(WS_CLOSE_CODES.TRY_AGAIN_LATER);
+
+    expect(client.status).toBe("reconnecting");
+    expect(notifySessionExpired).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(500);
+    expect(FakeWebSocket.instances).toHaveLength(2);
   });
 
   it("ante 4409 no reintenta, pero se puede volver a conectar", () => {
@@ -182,42 +201,12 @@ describe("createWsClient", () => {
     FakeWebSocket.last().serverClose(WS_CLOSE_CODES.REACTOR_NOT_OPERATING);
 
     expect(client.status).toBe("closed");
-    expect(forceLogout).not.toHaveBeenCalled();
+    expect(notifySessionExpired).not.toHaveBeenCalled();
     vi.advanceTimersByTime(60_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
 
     client.connect();
     expect(FakeWebSocket.instances).toHaveLength(2);
-  });
-
-  it("ante 4401 renueva el token y reconecta con el nuevo", async () => {
-    vi.mocked(refreshAccessToken).mockImplementation(async () => {
-      setSessionTokens({ accessToken: "token-2", refreshToken: "refresh-2" });
-      return "token-2";
-    });
-    const { client } = setup();
-    client.connect();
-    FakeWebSocket.last().serverOpen();
-
-    FakeWebSocket.last().serverClose(WS_CLOSE_CODES.TOKEN_EXPIRED);
-    expect(client.status).toBe("reconnecting");
-    await vi.advanceTimersByTimeAsync(500);
-
-    expect(refreshAccessToken).toHaveBeenCalledOnce();
-    expect(FakeWebSocket.instances).toHaveLength(2);
-    expect(new URL(FakeWebSocket.last().url).searchParams.get("access_token")).toBe("token-2");
-  });
-
-  it("ante 4401 sin poder renovar termina la sesion", async () => {
-    vi.mocked(refreshAccessToken).mockResolvedValue(null);
-    const { client } = setup();
-    client.connect();
-    FakeWebSocket.last().serverClose(WS_CLOSE_CODES.TOKEN_EXPIRED);
-    await vi.advanceTimersByTimeAsync(60_000);
-
-    expect(client.status).toBe("closed");
-    expect(forceLogout).toHaveBeenCalledOnce();
-    expect(FakeWebSocket.instances).toHaveLength(1);
   });
 
   it("close() cierra el socket y cancela el reintento pendiente", () => {
