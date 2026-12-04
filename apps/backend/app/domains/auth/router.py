@@ -85,6 +85,24 @@ LOGOUT_REQUEST_FIELD = "logoutRequest"
 # El POST de CAS trae un solo campo. Tope para que parse_qs no arme un dict
 # enorme con un cuerpo hecho a proposito: el endpoint es publico.
 LOGOUT_REQUEST_MAX_FIELDS = 10
+# Y tope de tamano, por lo mismo: un logoutRequest real ocupa unos cientos de
+# bytes, y sin tope el cuerpo entero se cargaba en memoria antes de mirarlo.
+LOGOUT_REQUEST_MAX_BYTES = 64 * 1024
+
+# Valores de Sec-Fetch-Site de una navegacion que empezo en otro sitio. El
+# navegador pone el header y una pagina no lo puede falsificar (Fetch
+# Metadata). "same-site" incluye a cualquier otro sistema bajo unc.edu.ar.
+CROSS_SITE_FETCH = frozenset({"cross-site", "same-site"})
+
+
+def started_elsewhere(request: Request) -> bool:
+    """Si la navegacion la inicio una pagina de otro sitio (o de otro
+    sistema de la UNC), segun Sec-Fetch-Site.
+
+    Sin el header (curl, navegadores viejos) se da por propia: el header es
+    una defensa extra, no un requisito.
+    """
+    return request.headers.get("sec-fetch-site") in CROSS_SITE_FETCH
 
 
 def safe_return_path(to: str | None) -> str:
@@ -111,6 +129,23 @@ def safe_return_path(to: str | None) -> str:
     if len(segments) > 1 and segments[1] == "api":
         return DEFAULT_RETURN_PATH
     return to
+
+
+async def read_limited_body(request: Request, max_bytes: int) -> bytes | None:
+    """El cuerpo del request, o None si pasa de `max_bytes`.
+
+    Se corta apenas se pasa, sin terminar de leerlo: con `request.body()` el
+    cuerpo entero se cargaba en memoria antes de poder mirarlo.
+    """
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > max_bytes:
+        return None
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > max_bytes:
+            return None
+    return bytes(body)
 
 
 def cas_login_url(settings: Settings) -> str:
@@ -190,11 +225,25 @@ async def validate(
     """Vuelta de CAS: valida el ticket, abre la sesion y vuelve a la ruta pedida.
 
     Si falla, vuelve a la pantalla de login con el motivo en `error`:
-    `cas_rejected` (ticket invalido, vencido o ya usado) o `cas_unavailable`
-    (CAS no respondio).
+    `cas_rejected` (ticket invalido, vencido o ya usado, o un login que no
+    empezo en este navegador) o `cas_unavailable` (CAS no respondio).
+
+    Solo acepta el ticket si el login empezo en este navegador, con GET
+    /login: es lo que deja la cookie de la ruta de vuelta. Sin esto, un link
+    a esta URL con un ticket de otra persona (CSRF de login) cerraba la
+    sesion de quien lo abria y lo dejaba adentro con la cuenta ajena. La
+    service URL de CAS es fija, asi que no puede llevar un `state`: la
+    cookie es la unica forma de atar la vuelta a la ida.
     """
     if not ticket:
         return _redirect(LOGIN_PATH)
+
+    return_to_cookie = request.cookies.get(RETURN_TO_COOKIE)
+    if not return_to_cookie:
+        # Sin consultar a CAS ni auditar: el ticket no se usa, y sigue
+        # sirviendo para nada mas (CAS lo da por vencido a los segundos).
+        logger.warning("Vuelta de CAS sin login iniciado en este navegador; se ignora el ticket")
+        return _redirect(LOGIN_REJECTED)
 
     try:
         raw = await service.login_with_ticket(ticket, ip)
@@ -212,7 +261,7 @@ async def validate(
 
     # Se vuelve a sanear: la cookie llega del navegador como cualquier otro
     # dato del request.
-    return_to = safe_return_path(unquote(request.cookies.get(RETURN_TO_COOKIE, "")))
+    return_to = safe_return_path(unquote(return_to_cookie))
     response = _redirect(return_to)
     # Sin max_age: cookie de sesion del navegador, como en los templates de
     # la UNC. El vencimiento real lo decide la fila en user_sessions.
@@ -275,6 +324,9 @@ def activity(user: CurrentUser, service: AuthServiceDep) -> Response:
             "description": "No habia sesion para ese ticket, el aviso no se entendio "
             "o el Single Logout esta deshabilitado."
         },
+        status.HTTP_413_CONTENT_TOO_LARGE: {
+            "description": "El cuerpo pasa el tope (LOGOUT_REQUEST_MAX_BYTES)."
+        },
     },
 )
 async def single_logout(
@@ -295,7 +347,12 @@ async def single_logout(
     if not settings.cas_slo_enabled:
         return Response(status_code=status.HTTP_202_ACCEPTED)
 
-    body = await request.body()
+    body = await read_limited_body(request, LOGOUT_REQUEST_MAX_BYTES)
+    if body is None:
+        logger.warning(
+            "Single Logout con un cuerpo de mas de %d bytes; se ignora", LOGOUT_REQUEST_MAX_BYTES
+        )
+        return Response(status_code=status.HTTP_413_CONTENT_TOO_LARGE)
     try:
         fields = parse_qs(body.decode(), max_num_fields=LOGOUT_REQUEST_MAX_FIELDS)
     except (UnicodeDecodeError, ValueError):
@@ -336,7 +393,18 @@ async def logout(
 
     Queda en la auditoria (`logout`) aun sin sesion, sin usuario. Con
     `reason=idle`, con `detail = idle`.
+
+    Una navegacion que empezo en otro sitio (Sec-Fetch-Site) no cierra
+    nada: vuelve al inicio del SSE. Si no, cualquier pagina, incluida la de
+    otro sistema de la UNC, podia cerrar la sesion con un link o una
+    redireccion (CSRF de logout).
     """
+    if started_elsewhere(request):
+        logger.info(
+            "Logout pedido desde otro sitio (%s); se ignora", request.headers["sec-fetch-site"]
+        )
+        return _redirect(DEFAULT_RETURN_PATH)
+
     idle = reason == LOGOUT_REASON_IDLE
     raw = request.cookies.get(settings.session_cookie_name)
     session_id = await run_in_threadpool(partial(service.logout, raw, ip, idle=idle))

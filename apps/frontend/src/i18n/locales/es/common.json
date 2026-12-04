@@ -80,7 +80,8 @@
       "csvHint": "Descarga un CSV de la ventana elegida, con todas las muestras.",
       "errors": {
         "png": "No se pudo exportar el gráfico.",
-        "csv": "No se pudo descargar la tabla."
+        "csv": "No se pudo descargar la tabla.",
+        "csvBusy": "Ya tenés descargas de tablas en curso. Esperá a que terminen y volvé a intentar."
       },
       "image": {
         "title": "Operación {{id}} · {{name}}",

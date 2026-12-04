@@ -1,4 +1,10 @@
 # Orquestacion de desarrollo local. No representa un despliegue de produccion.
+#
+# Los puertos se publican solo en 127.0.0.1 (SSE_BIND_ADDRESS en el .env de la
+# raiz): la base tiene una clave de ejemplo, el broker acepta clientes
+# anonimos y el mock de CAS entrega tickets sin contrasena. Publicados en
+# todas las interfaces, cualquiera en la misma red (el wifi de la facultad)
+# podia entrar a la base o publicar SERMO.
 services:
   db:
     image: postgres:16-alpine
@@ -8,7 +14,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en el .env de la raiz}
       POSTGRES_DB: ${POSTGRES_DB:?falta POSTGRES_DB en el .env de la raiz}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${SSE_BIND_ADDRESS:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - sse_pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -33,7 +39,7 @@ services:
       # reactor esta operando.
       - sse_mosquitto_data:/mosquitto/data
     ports:
-      - "${MQTT_PORT:-1883}:1883"
+      - "${SSE_BIND_ADDRESS:-127.0.0.1}:${MQTT_PORT:-1883}:1883"
     healthcheck:
       # mosquitto_sub viene en la imagen. $$SYS escapa el $ de Compose.
       test:
@@ -61,7 +67,7 @@ services:
       # El puerto interno queda fijo en 8081: el backend lo alcanza como
       # http://cas-mock:8081 (CAS_INTERNAL_URL). Si se cambia CAS_MOCK_PORT,
       # hay que cambiar tambien CAS_URL en apps/backend/.env.
-      - "${CAS_MOCK_PORT:-8081}:8081"
+      - "${SSE_BIND_ADDRESS:-127.0.0.1}:${CAS_MOCK_PORT:-8081}:8081"
 
   backend:
     build:
@@ -76,7 +82,7 @@ services:
       cas-mock:
         condition: service_started
     ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      - "${SSE_BIND_ADDRESS:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
     volumes:
       - ./apps/backend:/app
       # Herramientas de desarrollo (FPGA simulada, seed, wait_for_db).
@@ -113,7 +119,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-5173}:5173"
+      - "${SSE_BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-5173}:5173"
     volumes:
       - ./apps/frontend:/app
       - /app/node_modules

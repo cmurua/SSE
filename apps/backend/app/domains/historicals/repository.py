@@ -10,7 +10,17 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, Integer, and_, cast, func, literal, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Integer,
+    and_,
+    cast,
+    func,
+    literal,
+    or_,
+    select,
+    tuple_,
+)
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.domains.historicals.models import Operation
@@ -18,7 +28,7 @@ from app.domains.reactor_data.models import ReactorSample
 from app.domains.reactor_data.variable_catalog import sample_column
 
 # Filas por tanda al recorrer una ventana entera (CSV). Con 34 variables son
-# unas decenas de KB por tanda.
+# unas decenas de KB por tanda, y una consulta corta por tanda.
 STREAM_BATCH_SIZE = 1000
 
 
@@ -187,23 +197,38 @@ class SampleRepository:
     ) -> Iterator[tuple]:
         """Como `raw_window`, pero de a `batch_size` filas.
 
-        `yield_per` abre un cursor del lado del servidor (psycopg 3): Postgres
-        manda las filas de a tandas y en memoria nunca hay mas que una. Asi el
-        CSV de una operacion entera no carga la tabla completa.
+        Cada tanda es una consulta propia (paginada por `(timestamp, id)`,
+        sin OFFSET), y al terminarla se cierra la transaccion: la conexion
+        vuelve al pool mientras el cliente descarga. Con un cursor abierto
+        durante todo el envio, cada descarga retenia una conexion hasta el
+        final, y unos pocos clientes lentos (o que no leian) dejaban sin
+        conexiones al resto de la API. En memoria nunca hay mas que una
+        tanda, asi que el CSV de una operacion entera no carga la tabla.
+
+        El commit (y no un rollback) cierra una transaccion de solo lectura:
+        en los tests la sesion trabaja sobre un SAVEPOINT, y un rollback
+        descartaria los datos del propio test.
         """
-        result = self._db.execute(
-            select(ReactorSample.timestamp, *_value_columns(variable_ids))
-            .where(_in_window(operation_id, start, end))
-            .order_by(ReactorSample.timestamp)
-            .execution_options(yield_per=batch_size)
-        )
-        try:
-            for row in result:
-                yield tuple(row)
-        finally:
-            # Si el cliente corta la descarga, el generador se cierra antes de
-            # agotar el cursor: hay que liberarlo en el servidor.
-            result.close()
+        value_columns = _value_columns(variable_ids)
+        after: tuple[datetime, int] | None = None
+        while True:
+            query = select(ReactorSample.timestamp, ReactorSample.id, *value_columns).where(
+                _in_window(operation_id, start, end)
+            )
+            if after is not None:
+                query = query.where(
+                    tuple_(ReactorSample.timestamp, ReactorSample.id) > tuple_(*after)
+                )
+            rows = self._db.execute(
+                query.order_by(ReactorSample.timestamp, ReactorSample.id).limit(batch_size)
+            ).all()
+            self._db.commit()
+
+            for timestamp, _sample_id, *values in rows:
+                yield (timestamp, *values)
+            if len(rows) < batch_size:
+                return
+            after = (rows[-1][0], rows[-1][1])
 
     def averaged_window(
         self,

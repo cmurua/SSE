@@ -3,6 +3,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import "@/i18n";
+import { ApiError } from "@/services/api/httpClient";
+import { exportFailure } from "../services/exportFailure";
 import { ExportButtons, ExportButtonsView, type ExportButtonsViewProps } from "./ExportButtons";
 
 const noop = () => {};
@@ -59,5 +61,26 @@ describe("ExportButtons", () => {
     ["csv", "No se pudo descargar la tabla."],
   ] as const)("avisa si fallo la exportacion %s", (failed, message) => {
     expect(render({ failed })).toContain(`role="alert" class="text-[12px] text-bad">${message}</span>`);
+  });
+});
+
+describe("exportFailure", () => {
+  it("un 429 de la tabla es que ya hay descargas en curso", () => {
+    expect(exportFailure("csv", new ApiError(429, { detail: "..." }))).toBe("csvBusy");
+  });
+
+  it.each([
+    ["csv", new ApiError(500, undefined)],
+    ["csv", new ApiError(404, undefined)],
+    ["csv", new TypeError("Failed to fetch")],
+    ["png", new ApiError(429, undefined)],
+  ] as const)("cualquier otro error de %s es el aviso comun", (kind, error) => {
+    expect(exportFailure(kind, error)).toBe(kind);
+  });
+
+  it("avisa que espere a que terminen las descargas en curso", () => {
+    expect(render({ failed: "csvBusy" })).toContain(
+      "Ya tenés descargas de tablas en curso. Esperá a que terminen y volvé a intentar.",
+    );
   });
 });

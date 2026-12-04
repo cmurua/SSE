@@ -54,6 +54,16 @@ class Settings(BaseSettings):
 
     realtime_max_latency_seconds: int = 2
 
+    # --- Limites de uso (ver app/domains/exports/limits.py y
+    # app/websocket/dependencies.py)
+    # Descargas de CSV en curso a la vez por usuario. La que pasa el tope
+    # recibe 429.
+    exports_max_concurrent_per_user: int = Field(default=2, ge=1)
+    # WebSockets abiertos a la vez por sesion. Una pestana usa dos
+    # (reactor.state y realtime.samples). El que pasa el tope se cierra con
+    # 1013 y el cliente reintenta con backoff.
+    ws_max_connections_per_session: int = Field(default=20, ge=2)
+
     # --- Senal SERMO por MQTT (ver docs/decisions/0004-representacion-sermo.md)
     # El estado de operacion del reactor NO se deriva de la base: llega como
     # mensaje MQTT publicado por la FPGA. Apagar `mqtt_enabled` deja el backend
@@ -72,6 +82,12 @@ class Settings(BaseSettings):
     mqtt_keepalive_seconds: int = 60
     mqtt_reconnect_min_seconds: float = 1.0
     mqtt_reconnect_max_seconds: float = 30.0
+    # Antirrebote del SERMO OFF: el cierre de la operacion se confirma recien
+    # despues de este plazo, y un ON que llega antes retoma la misma
+    # operacion. Sin esto, una senal que rebota parte el ensayo en muchas
+    # operaciones de una o ninguna muestra. El cierre queda con la hora del
+    # OFF; lo unico que se demora es el aviso. 0 lo desactiva.
+    sermo_end_debounce_seconds: float = Field(default=2.0, ge=0)
 
     # --- Toma de datos
     # "simulated" genera las muestras (desarrollo); "main_pc" las lee de la PC

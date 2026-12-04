@@ -9,11 +9,12 @@ WORKDIR /app
 
 # Mismo esquema que infra/docker/backend.Dockerfile: las dependencias en una
 # capa propia, con un paquete stub para que resuelva el install editable. Se
-# instalan las de desarrollo para poder correr los tests en el contenedor.
-COPY pyproject.toml ./
+# instalan las de desarrollo para poder correr los tests en el contenedor, con
+# las versiones de requirements.lock.
+COPY pyproject.toml requirements.lock ./
 RUN mkdir -p cas_mock \
     && touch cas_mock/__init__.py \
-    && pip install --no-cache-dir -e ".[dev]"
+    && pip install --no-cache-dir -c requirements.lock -e ".[dev]"
 
 COPY . .
 

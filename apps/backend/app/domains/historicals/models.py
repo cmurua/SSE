@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Index, String, text
+from sqlalchemy import CheckConstraint, DateTime, Index, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -39,6 +39,12 @@ class Operation(Base):
             text("(ended_at IS NULL)"),
             unique=True,
             postgresql_where=text("ended_at IS NULL"),
+        ),
+        # Una operacion no puede terminar antes de empezar. Ver la migracion
+        # `f3a9c1d27b84_cierre_posterior_al_inicio`.
+        CheckConstraint(
+            "ended_at IS NULL OR ended_at >= started_at",
+            name="ck_operations_cierre_posterior_al_inicio",
         ),
     )
 

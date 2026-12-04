@@ -66,7 +66,9 @@ Dos herramientas, que quedan en el repo para volver a medir:
 - **Carga de clientes** (`scripts/perf/realtime_latency.py`): abre N
   WebSocket a `/realtime/ws` suscriptos a 2 variables y mide la latencia
   hasta que reciben cada muestra. No cuenta el render. Informa si el
-  servidor corto a algun cliente por lento (1013).
+  servidor corto a algun cliente por lento (1013). Cada cliente usa su
+  propia sesion de desarrollo, como una persona distinta: una sesion admite
+  hasta `WS_MAX_CONNECTIONS_PER_SESSION` (20) conexiones.
 
 ```
 docker compose exec backend python /scripts/mqtt/fpga.py start
@@ -213,6 +215,63 @@ primero.
   propia toma de datos escribiendo las mismas muestras. El backend corre
   con un worker y el tiempo real depende de eso: cambiarlo requiere pasar
   el aviso de muestras y de SERMO a LISTEN/NOTIFY (ver ADR 0006).
+- **Muchas descargas de CSV a la vez frenan la API** (abierto, diciembre
+  de 2026). Ver "Descargas de CSV simultaneas" abajo.
+
+### Descargas de CSV simultaneas
+
+**Situacion.** El CSV de historicos
+(`GET /historicals/operations/{id}/samples.csv`) se arma en Python: cada
+valor pasa por `repr()`, se le cambia el punto por la coma decimal y se
+escribe con el modulo `csv` (`app/domains/historicals/csv_export.py`). Es
+trabajo de CPU, unos 0,6 s por una operacion completa de ~8 500 muestras y
+~1 s por una de ~11 000, y corre en el unico proceso del backend. Python
+ejecuta un solo hilo a la vez, asi que mientras se generan varios CSV, el
+resto de la API (login, historicos, tiempo real) espera su turno.
+
+Medido en el despliegue de prueba, detras de nginx: 30 descargas completas
+en paralelo, de 15 usuarios distintos, terminan todas bien (200, sin
+errores de base), pero durante esos segundos un `GET /auth/me` de otro
+usuario tarda entre 2 y 6 s en vez de milisegundos. Es lo que pasaria si
+una clase entera exporta el mismo ensayo a la vez.
+
+**Lo que ya esta resuelto** (no es parte de este riesgo):
+
+- La base no se agota: el CSV se lee por tandas y la conexion vuelve al
+  pool entre tanda y tanda (`SampleRepository.stream_window`). Antes, 15
+  descargas lentas dejaban a toda la API respondiendo 500.
+- Una sola persona no puede provocarlo: hasta
+  `EXPORTS_MAX_CONCURRENT_PER_USER` (2) descargas en curso por usuario; la
+  siguiente recibe 429 (`app/domains/exports/limits.py`).
+- La toma de datos y las transiciones de SERMO usan un pool de conexiones
+  propio (`app/db/session.py`): no se frenan por la carga de la API.
+
+Lo que queda es solo CPU, con muchos usuarios distintos a la vez.
+
+**Opciones evaluadas** (ninguna implementada):
+
+1. **Que Postgres arme el CSV** con `COPY (SELECT ...) TO STDOUT`, por
+   tandas como hoy. Postgres formatea numeros, fechas y vacios en C, en su
+   propio proceso (que puede usar otros nucleos), y el backend solo pasa
+   bytes al cliente. Ataca la causa y sirve para cualquier combinacion de
+   descargas. Contra: cambia un poco el formato de algunos numeros (`1.0`
+   sale como `1` y no como `1,0`; la planilla los lee igual) y hay que
+   ajustar los tests del formato. **Es la recomendada.**
+2. **Cache de CSV ya generados.** Una operacion cerrada no cambia: el CSV
+   se guarda en disco la primera vez y las siguientes se sirve como
+   archivo, casi sin CPU. Rinde mucho si una clase baja el mismo ensayo con
+   la misma ventana y variables, y nada si cada uno elige otra. Hay que
+   acotar el espacio en disco y borrar lo viejo. Complementa a la 1.
+3. **Cola en lugar de 429.** Un tope global de 2 o 3 generaciones a la vez,
+   y las demas esperan su turno. La API queda agil, pero las descargas
+   tardan mas cuando hay muchas: reparte la espera, no la reduce.
+4. **Generar en otro proceso** (un pool de procesos o un worker aparte).
+   Funciona, pero agrega bastante complejidad para lo que resuelve la 1.
+
+Antes de elegir conviene medir cuanto de ese segundo por CSV es el formateo
+en Python y cuanto la lectura de la base: si casi todo es formateo, la
+opcion 1 deberia dejar la API respondiendo en milisegundos aun con 30
+descargas en paralelo.
 
 ## Evoluciones futuras
 

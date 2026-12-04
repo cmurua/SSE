@@ -41,6 +41,17 @@ estas diferencias:
   nginx sirve. No hay dev server de Vite.
 - Proyecto `sse-ra0-deploy`: volumenes propios, no comparte datos con el
   stack de desarrollo.
+- **Headers de seguridad.** Ademas de HSTS y `nosniff`: una
+  `Content-Security-Policy` que solo permite el propio origen (el SPA, sus
+  tipografias y la API; el WebSocket por `wss://<SSE_DOMAIN>`),
+  `frame-ancestors 'none'` y `X-Frame-Options: DENY` contra el clickjacking,
+  `Referrer-Policy: same-origin` y una `Permissions-Policy` que apaga
+  camara, microfono, ubicacion y pagos. Si una pantalla nueva carga algo de
+  otro origen, hay que sumarlo a la CSP en la plantilla.
+- **Rate limiting del login.** `GET /api/v1/auth/login` y `/validate`: 60
+  pedidos por minuto por IP, con rafagas de 60 (una clase entera que entra
+  a la vez desde la misma IP). Pasado eso, 429. El `POST /validate` (Single
+  Logout, que manda el servidor de CAS) no se limita.
 
 Las imagenes de backend y frontend son las de desarrollo. Las de produccion
 (multi-stage) quedan para otra milestone.

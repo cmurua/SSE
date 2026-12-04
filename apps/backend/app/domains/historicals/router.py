@@ -4,15 +4,17 @@
 # GET /historicals/operations/{operation_id}/samples.csv (tarea 5.8)
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import OperationNotFoundError
+from app.core.responses import ClosingStreamingResponse
 from app.db.session import get_db
 from app.domains.audit.dependencies import ClientIp
 from app.domains.auth.dependencies import CurrentUser
-from app.domains.exports.router import ExportsServiceDep
+from app.domains.exports.limits import ExportLimitExceeded
+from app.domains.exports.router import ExportLimiterDep, ExportsServiceDep
 from app.domains.historicals.repository import OperationRepository, SampleRepository
 from app.domains.historicals.schemas import (
     OperationDetail,
@@ -32,6 +34,16 @@ def get_historicals_service(db: Annotated[Session, Depends(get_db)]) -> Historic
 
 
 HistoricalsServiceDep = Annotated[HistoricalsService, Depends(get_historicals_service)]
+
+# El ID de una operacion: sin caracteres de control. Postgres rechaza el NUL
+# en un texto, y sin esto `/operations/%00` era un 500 en vez de un 422.
+OperationId = Annotated[
+    str,
+    Path(max_length=100, pattern=r"^[^\x00-\x1f\x7f]+$", description="ID de la operacion."),
+]
+
+# Cuanto esperar para reintentar una descarga rechazada por el tope.
+EXPORT_RETRY_AFTER_SECONDS = 5
 
 
 @router.get("/operations")
@@ -56,7 +68,7 @@ NOT_FOUND_RESPONSES = {
 
 @router.get("/operations/{operation_id}", responses=NOT_FOUND_RESPONSES)
 def get_operation(
-    operation_id: str, user: CurrentUser, service: HistoricalsServiceDep
+    operation_id: OperationId, user: CurrentUser, service: HistoricalsServiceDep
 ) -> OperationDetail:
     """Detalle de una operacion cerrada, con el resumen de sus muestras."""
     try:
@@ -67,7 +79,7 @@ def get_operation(
 
 @router.get("/operations/{operation_id}/samples", responses=NOT_FOUND_RESPONSES)
 def get_operation_samples(
-    operation_id: str,
+    operation_id: OperationId,
     user: CurrentUser,
     params: Annotated[OperationSamplesParams, Query()],
     service: HistoricalsServiceDep,
@@ -93,15 +105,20 @@ def get_operation_samples(
             "description": "Tabla de muestras, separada por `;` y con coma decimal.",
         },
         **NOT_FOUND_RESPONSES,
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "El usuario ya tiene el maximo de descargas en curso "
+            "(EXPORTS_MAX_CONCURRENT_PER_USER). Reintentar cuando terminen."
+        },
     },
 )
 def export_operation_samples_csv(
-    operation_id: str,
+    operation_id: OperationId,
     user: CurrentUser,
     ip: ClientIp,
     params: Annotated[OperationSamplesCsvParams, Query()],
     service: HistoricalsServiceDep,
     exports: ExportsServiceDep,
+    limiter: ExportLimiterDep,
 ) -> StreamingResponse:
     """Muestras de una ventana de la operacion, sin reducir, como CSV.
 
@@ -109,25 +126,38 @@ def export_operation_samples_csv(
     (`POTM4 [W]`). Sin `variables`, todas las del catalogo. Formato en
     historicals/csv_export.py. Se genera en streaming y cada descarga queda
     registrada en la auditoria (RNF03).
+
+    Cada usuario puede tener hasta EXPORTS_MAX_CONCURRENT_PER_USER descargas
+    en curso; la siguiente recibe 429 (ver exports/limits.py).
     """
     try:
-        csv = service.export_samples_csv(operation_id, params)
+        with limiter.slot(user.id) as release:
+            csv = service.export_samples_csv(operation_id, params)
+            # Antes de mandar el archivo: lo que importa es que se pidio y se
+            # entrego, y despues de empezar el envio ya no se puede responder
+            # un error.
+            exports.log_csv_export(
+                user.id,
+                ip,
+                operation_id=operation_id,
+                variables=csv.variable_ids,
+                start=csv.start,
+                end=csv.end,
+                file_name=csv.file_name,
+            )
+    except ExportLimitExceeded:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"Ya hay {limiter.max_per_user} descargas en curso; esperar a que terminen",
+            headers={"Retry-After": str(EXPORT_RETRY_AFTER_SECONDS)},
+        ) from None
     except OperationNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, OPERATION_NOT_FOUND) from None
 
-    # Antes de mandar el archivo: lo que importa es que se pidio y se
-    # entrego, y despues de empezar el envio ya no se puede responder un error.
-    exports.log_csv_export(
-        user.id,
-        ip,
-        operation_id=operation_id,
-        variables=csv.variable_ids,
-        start=csv.start,
-        end=csv.end,
-        file_name=csv.file_name,
-    )
-    return StreamingResponse(
+    # El cupo se devuelve cuando termina el envio, completo o cortado.
+    return ClosingStreamingResponse(
         csv.chunks,
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{csv.file_name}"'},
+        on_close=release,
     )

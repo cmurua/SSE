@@ -75,13 +75,17 @@ describe("inlineComputedStyles", () => {
 
     inlineComputedStyles(source, clone, getStyle);
 
-    expect(clone.attributes.style).toBe("font-family:Inter, sans-serif");
-    expect(clone.children[0].attributes.style).toBe("stroke:rgb(220, 220, 220);stroke-width:1px");
-    // Sin estilos propios no se agrega un style vacio.
-    expect(clone.children[1].attributes.style).toBeUndefined();
-    expect(clone.children[1].children[0].attributes.style).toBe(
-      "fill:none;stroke:rgb(31, 111, 181);stroke-width:1.8px",
-    );
+    // Como atributos de presentacion y no como `style`: la CSP del
+    // despliegue bloquea los estilos en linea.
+    expect(clone.attributes).toEqual({ "font-family": "Inter, sans-serif" });
+    expect(clone.children[0].attributes).toEqual({ stroke: "rgb(220, 220, 220)", "stroke-width": "1px" });
+    // Sin estilos propios no se agrega nada.
+    expect(clone.children[1].attributes).toEqual({});
+    expect(clone.children[1].children[0].attributes).toEqual({
+      fill: "none",
+      stroke: "rgb(31, 111, 181)",
+      "stroke-width": "1.8px",
+    });
     // El original no se toca.
     expect(source.attributes).toEqual({});
   });
@@ -198,9 +202,14 @@ describe("svgChartToPng", () => {
     const env: SvgExportEnvironment = {
       getStyle,
       // Serializacion minima: alcanza para ver que llego el clon con estilos.
-      serialize: (node) =>
-        `<svg style="${(node as FakeNode).attributes.style}">` +
-        `<path style="${(node as FakeNode).children[0].attributes.style}"/></svg>`,
+      serialize: (node) => {
+        const attributes = (n: FakeNode) =>
+          Object.entries(n.attributes)
+            .map(([name, value]) => ` ${name}="${value}"`)
+            .join("");
+        const root = node as FakeNode;
+        return `<svg${attributes(root)}><path${attributes(root.children[0] as FakeNode)}/></svg>`;
+      },
       loadImage: async (src) => {
         drawn = decodeURIComponent(src.slice(src.indexOf(",") + 1));
         return {} as CanvasImageSource;
@@ -222,7 +231,7 @@ describe("svgChartToPng", () => {
 
     expect(blob.type).toBe("image/png");
     expect(drawn).toContain(">Operacion OP-1</text>");
-    expect(drawn).toContain('<path style="fill:none;stroke:rgb(31, 111, 181);stroke-width:1.8px"/>');
+    expect(drawn).toContain('<path fill="none" stroke="rgb(31, 111, 181)" stroke-width="1.8px"/>');
     expect(canvas.width).toBe(800 * IMAGE_SCALE);
     expect(svg.attributes).toEqual({});
   });

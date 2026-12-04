@@ -22,6 +22,14 @@ entre si (migracion `a1c3f7d2e910`). Con dos abiertas, "cual es la
 operacion en curso" no tendria respuesta y las muestras de tiempo real
 no sabrian a cual pertenecen.
 
+**Invariante:** una operacion no termina antes de empezar
+(`CHECK (ended_at IS NULL OR ended_at >= started_at)`, migracion
+`f3a9c1d27b84`). Ademas, `ReactorStateService` no acepta una hora de SERMO
+futura y nunca cierra antes de la ultima muestra, asi que todas las
+muestras de una operacion caen en `[started_at, ended_at)`, la ventana que
+consultan los historicos (ver `docs/architecture/mqtt-protocol.md`, "Hora
+de la transicion").
+
 **PENDIENTE:** el nombre y el operador de una operacion. La FPGA no los
 conoce y el sistema es de solo lectura, asi que hoy se generan
 (`Operacion <fecha> <hora>`, operador `Desconocido`). Ver ADR 0004.

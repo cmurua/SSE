@@ -419,3 +419,13 @@ def test_parametros_invalidos_devuelven_422(client, minuto, params: dict):
     response = client.get(SAMPLES_URL, params=params, headers=session_headers())
 
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("suffix", ["", "/samples?variables=POTM4", "/samples.csv"])
+@pytest.mark.parametrize("operation_id", ["%00", "OP%00-1", "OP%0A1", "%7F"])
+def test_un_id_con_caracteres_de_control_devuelve_422(client, operation_id, suffix):
+    # Postgres rechaza el NUL en un texto: antes era un 500.
+    response = client.get(
+        f"/api/v1/historicals/operations/{operation_id}{suffix}", headers=session_headers()
+    )
+    assert response.status_code == 422
