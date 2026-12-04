@@ -1,6 +1,8 @@
 // Logica de AuthProvider (authSession.ts). Se prueba sin montar el provider:
 // el proyecto no tiene jsdom, y renderizar a HTML no ejecuta los efectos.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeWebSocket } from "@/services/websocket/testing/FakeWebSocket";
+import { WS_CLOSE_CODES, WS_TOPICS } from "@/services/websocket/topics";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -19,7 +21,9 @@ async function load() {
   vi.resetModules();
   const auth = await import("./authSession");
   const session = await import("@/services/api/session");
-  return { ...auth, ...session };
+  const { httpClient } = await import("@/services/api/httpClient");
+  const { createWsClient } = await import("@/services/websocket/wsClient");
+  return { ...auth, ...session, httpClient, createWsClient };
 }
 
 describe("authSession", () => {
@@ -28,8 +32,17 @@ describe("authSession", () => {
     assign.mockReset();
     reload.mockReset();
     vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("WebSocket", FakeWebSocket);
+    FakeWebSocket.reset();
     vi.stubGlobal("window", {
-      location: { pathname: "/historicals/OP-1", search: "?page=2", assign, reload },
+      location: {
+        protocol: "http:",
+        host: "localhost:5173",
+        pathname: "/historicals/OP-1",
+        search: "?page=2",
+        assign,
+        reload,
+      },
     });
   });
 
@@ -136,6 +149,48 @@ describe("authSession", () => {
     expect(assign).toHaveBeenCalledOnce();
     expect(assign).toHaveBeenCalledWith(
       "/login?error=session_expired&to=%2Fhistoricals%2FOP-1%3Fpage%3D2",
+    );
+  });
+
+  // De punta a punta, sin mocks entre medio: lo que manda al login es la
+  // respuesta del backend, no una llamada directa a notifySessionExpired.
+  it("con sesion, un 418 de REST lleva al login con la ruta actual", async () => {
+    const m = await load();
+    m.watchSessionExpiry("authenticated");
+    fetchMock.mockResolvedValue(jsonResponse({ detail: "Sesion inexistente o vencida" }, 418));
+
+    await expect(m.httpClient.get("/reactor-state")).rejects.toMatchObject({ status: 418 });
+
+    expect(assign).toHaveBeenCalledWith(
+      "/login?error=session_expired&to=%2Fhistoricals%2FOP-1%3Fpage%3D2",
+    );
+  });
+
+  it("con sesion, un cierre 1008 del WebSocket lleva al login con la ruta actual", async () => {
+    const m = await load();
+    m.watchSessionExpiry("authenticated");
+    const client = m.createWsClient(WS_TOPICS.REACTOR_STATE, { onEvent: () => {} });
+    client.connect();
+    FakeWebSocket.last().serverOpen();
+
+    // Logout desde otra pestana o Single Logout desde CAS.
+    FakeWebSocket.last().serverClose(WS_CLOSE_CODES.POLICY_VIOLATION);
+
+    expect(assign).toHaveBeenCalledOnce();
+    expect(assign).toHaveBeenCalledWith(
+      "/login?error=session_expired&to=%2Fhistoricals%2FOP-1%3Fpage%3D2",
+    );
+  });
+
+  it("loginPageUrl arma /login con la ruta a la que volver", async () => {
+    const m = await load();
+
+    expect(m.loginPageUrl({ pathname: "/realtime", search: "" })).toBe("/login?to=%2Frealtime");
+    expect(m.loginPageUrl({ pathname: "/historicals/OP-1", search: "?page=2" })).toBe(
+      "/login?to=%2Fhistoricals%2FOP-1%3Fpage%3D2",
+    );
+    expect(m.loginPageUrl({ pathname: "/realtime", search: "" }, "session_expired")).toBe(
+      "/login?error=session_expired&to=%2Frealtime",
     );
   });
 

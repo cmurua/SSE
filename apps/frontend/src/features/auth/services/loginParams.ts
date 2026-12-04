@@ -2,8 +2,9 @@
 // ingresar) y `error` (por que se volvio al login). Sin React, para probarla
 // sin montar la pantalla.
 //
-// Los ponen el backend al volver de CAS (/login?error=cas_rejected) y
-// AuthProvider al vencer la sesion (/login?error=session_expired&to=...),
+// Los ponen el backend al volver de CAS (/login?error=cas_rejected),
+// AuthProvider al vencer la sesion (/login?error=session_expired&to=...) y
+// ProtectedRoute al entrar sin sesion a una ruta privada (/login?to=...),
 // pero cualquiera puede armar un link a /login con lo que quiera.
 
 export const DEFAULT_RETURN_PATH = "/";

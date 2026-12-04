@@ -32,10 +32,20 @@ Los tres `.env` son obligatorios: el de la raiz alimenta a `docker-compose.yml`
 (credenciales de Postgres y puertos publicados) y los de `apps/*` se inyectan
 en cada contenedor. Ninguno se versiona (ver `.gitignore`).
 
-- Backend: http://localhost:8000 (docs interactivas en `/docs`)
-- Frontend: http://localhost:5173
+- **SSE: http://localhost:5173.** Se usa siempre por aca, tambien para la API:
+  el proxy de Vite manda `/api` (REST y WebSocket) al backend, asi que el SPA y
+  la API comparten origen y la cookie de sesion viaja sola.
+- CAS simulado: http://localhost:8081. El login pasa por aca (ver "Iniciar
+  sesion" y "CAS simulado" mas abajo).
+- Backend: http://localhost:8000. Solo para las docs interactivas (`/docs`) y
+  para `curl`: el login vuelve siempre a `CAS_SERVICE_URL`
+  (`http://localhost:5173`) y los WebSocket solo aceptan ese `Origin`.
 - Postgres: `localhost:5432` (usuario/base segun el `.env` de la raiz)
-- CAS simulado: http://localhost:8081 (ver "CAS simulado" mas abajo)
+
+Si ya tenias los `.env` de antes de la integracion con CAS, comparalos con
+los `.env.example` (`diff apps/backend/.env.example apps/backend/.env`) y
+agrega las variables que falten. Las de cada app estan en
+`apps/backend/README.md` y `apps/frontend/README.md`.
 
 ### Verificacion
 
@@ -54,6 +64,21 @@ Para confirmar la conexion a Postgres desde el backend:
 ```
 docker compose exec backend python -c "from sqlalchemy import text; from app.db.session import engine; print(engine.connect().execute(text('select 1')).scalar())"
 ```
+
+### Iniciar sesion
+
+1. Entrar a http://localhost:5173/realtime. Sin sesion, el SSE lleva al login
+   con la ruta pedida en `?to=` (`/login?to=%2Frealtime`).
+2. "Ingresar con cuenta UNC" lleva al mock de CAS (`http://localhost:8081`).
+   Elegir uno de los usuarios de prueba.
+3. El mock vuelve al backend (`/api/v1/auth/validate`), que abre la sesion y
+   redirige a `/realtime`.
+
+"Cerrar sesion" cierra la sesion del SSE y la del mock, y vuelve a `/login`:
+el proximo ingreso vuelve a pedir el usuario. Si la sesion se cierra desde
+otro lado (logout en otra pestana, Single Logout desde CAS, vencimiento), la
+pestana abierta vuelve sola a `/login` con el aviso "Se cerro la sesion" y,
+despues de ingresar, a la pantalla en la que estaba.
 
 ### CAS simulado (solo desarrollo)
 
@@ -121,17 +146,32 @@ docker compose logs cas-mock | grep "Single Logout"
 
 En este ejemplo el backend responde el `POST` de Single Logout con un 202: el
 ticket se valido a mano y no abrio ninguna sesion en el SSE. Despues de un login
-real por el backend responde 200, cierra esa sesion y corta sus WebSocket. En el
-navegador, el flujo completo (`/api/v1/auth/login` del backend -> mock -> vuelta
-con la sesion) necesita ademas la tarea 1.11 (proxy de Vite para `/api`).
+real responde 200, cierra esa sesion y corta sus WebSocket con 1008, y la
+pestana abierta vuelve a `/login`. Para verlo en el navegador: iniciar sesion
+en http://localhost:5173 y, en otra pestana, abrir
+`http://localhost:8081/logout`.
 
-Para probar la API con `curl` sin pasar por el formulario de CAS hay una sesion
-de desarrollo:
+### Sesion de desarrollo para `curl`
+
+`curl` y los scripts no pueden completar el login de CAS, que es una
+navegacion con formulario. `scripts/dev/dev_session.py` abre una sesion sin
+pasar por CAS (la misma fila en `user_sessions` que crearia un login) e
+imprime el valor de la cookie:
 
 ```
 COOKIE=$(docker compose exec -T backend python /scripts/dev/dev_session.py)
 curl -b "sse_session=$COOKIE" http://localhost:8000/api/v1/auth/me
+
+# Otro usuario y otra duracion (por defecto, 8 h).
+docker compose exec -T backend python /scripts/dev/dev_session.py --user ana --hours 2
+
+# Cerrarla: despues de esto la cookie ya no sirve (418).
+curl -s -o /dev/null -b "sse_session=$COOKIE" http://localhost:8000/api/v1/auth/logout
 ```
+
+Un request sin sesion recibe 418, no 401 (convencion de los sistemas de la
+UNC). Los `POST` necesitan ademas el header `X-Client-Ajax: 1` (defensa CSRF)
+y los WebSocket el header `Origin: http://localhost:5173`.
 
 Tests del mock: `docker compose run --rm --no-deps cas-mock pytest`.
 
@@ -149,7 +189,9 @@ Tests del mock: `docker compose run --rm --no-deps cas-mock pytest`.
   `FRONTEND_PORT` o `CAS_MOCK_PORT` en el `.env` de la raiz (solo afectan al
   puerto publicado en el host; dentro de la red de Compose los servicios siguen
   en 5432/8000/5173/8081). Si se cambia `CAS_MOCK_PORT`, cambiar tambien
-  `CAS_URL` en `apps/backend/.env`.
+  `CAS_URL` en `apps/backend/.env`. Si se cambia `FRONTEND_PORT`, cambiar
+  tambien `CAS_SERVICE_URL`: el login vuelve a esa URL y los WebSocket solo
+  aceptan ese origen.
 - **Backend fuera de Docker** (venv local, ver `apps/backend/README.md`): en
   `apps/backend/.env` el host de `DATABASE_URL` debe pasar de `db` (nombre del
   servicio en la red de Compose) a `localhost`, y `CAS_INTERNAL_URL` de

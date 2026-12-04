@@ -658,7 +658,8 @@ export interface AuthContextValue {
     - `cas_rejected`: "No se pudo completar el ingreso, intentá de nuevo";
     - `cas_unavailable`: "El Autenticador de la UNC no está disponible";
     - `session_expired`: "Se cerró la sesión. Ingresá nuevamente".
-  - Si `status === "authenticated"` → `<Navigate to="/" replace />`.
+  - Si `status === "authenticated"` → `<Navigate to={returnTo} replace />`
+    (el `?to=` saneado; sin `to`, `/`).
   - Mantener visible el selector de idioma del prototipo.
 - **No** crear página de callback: el callback lo atiende el backend.
 

@@ -21,8 +21,9 @@ const navlinkClass = ({ isActive }: { isActive: boolean }) =>
   "navlink" + (isActive ? " active" : "");
 
 export function AppShell() {
-  const { t } = useTranslation(["common", "auth"]);
-  const { user, error, logout } = useAuthContext();
+  const { t } = useTranslation("common");
+  // Siempre hay sesion: el AppShell solo se monta dentro de ProtectedRoute.
+  const { user, logout } = useAuthContext();
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -64,6 +65,8 @@ export function AppShell() {
             >
               <IHelp size={18} />
             </Link>
+            {/* Navega al /logout del backend, que cierra la sesion del SSE y
+                sigue al /logout de CAS, que vuelve a /login. */}
             <button
               type="button"
               onClick={logout}
@@ -82,11 +85,6 @@ export function AppShell() {
       {/* Page */}
       <main className="flex-1">
         <div className="max-w-[1400px] mx-auto px-6 py-6">
-          {error && (
-            <p role="alert" className="text-bad text-[13px] mb-4">
-              {t("auth:sessionCheckFailed")}
-            </p>
-          )}
           <Outlet />
         </div>
       </main>
