@@ -53,7 +53,7 @@ rechazada no recibe ningun dato, solo el cierre.
 
 | Codigo | Significado | Que hace el cliente |
 |---|---|---|
-| `1008` | Sin sesion, sesion vencida o revocada (logout, Single Logout), u origen no permitido. En el handshake o con la conexion abierta | No reintentar: volver al login (`GET /api/v1/auth/login?to=<ruta actual>`) |
+| `1008` | Sin sesion, sesion vencida o revocada (logout, Single Logout), u origen no permitido. En el handshake o con la conexion abierta | No reintentar: volver al login (`GET /api/v1/auth/login?to=<ruta actual>`). Con motivo `session_idle` (desde la tarea 4.2), el cierre por inactividad: ver abajo |
 | `1013` | El cliente no consumia los mensajes a tiempo | Reconectar con backoff |
 | `4409` | Solo `realtime.samples`: el reactor no opera. Al conectarse con SERMO apagado, o al terminar la operacion | No reintentar en loop: esperar a que `reactor.state` informe `sermo: true` y reconectar |
 | `1006` | Corte sin cierre (red, servidor caido) | Reconectar con backoff |
@@ -63,7 +63,11 @@ dar lo mismo, y si la sesion de CAS sigue abierta, el login vuelve solo, sin
 pedir la contrasena.
 
 El motivo (`reason`) acompana al codigo como texto para humanos; el cliente
-decide solo por el codigo. Definidos en `WSCloseCode`
+decide solo por el codigo. Excepcion, desde la tarea 4.2: un `1008` con
+motivo `session_idle` es un cierre por inactividad, y el cliente no vuelve
+al login sino que hace el cierre por inactividad (logout con
+`reason=idle`, ver `docs/decisions/0007-inactividad-de-sesion.md`).
+Definidos en `WSCloseCode`
 (`app/websocket/events.py`) y `WS_CLOSE_CODES` (`topics.ts`).
 
 ### Cierre con la conexion abierta
@@ -78,12 +82,16 @@ recibiendo datos con una sesion que ya no vale, el servidor lo cierra con
   login nuevo en el mismo navegador, que reemplaza a la sesion anterior.
 - **Vencimiento:** cada conexion tiene un vigilante que duerme hasta el
   proximo vencimiento posible de su sesion (el absoluto o el de inactividad,
-  el que llegue antes). Al despertar vuelve a consultar, porque los requests
-  REST pudieron haberla extendido; si vencio, cierra.
+  el que llegue antes). Al despertar vuelve a consultar, porque la actividad
+  del usuario pudo haberla extendido; si vencio, cierra. Desde la tarea 4.2,
+  el cierre por inactividad lleva el motivo `session_idle`.
 
-Tener un WebSocket abierto **no** cuenta como actividad: la inactividad la
-miden los requests REST. Si contara, una pestana abierta en tiempo real
-mantendria viva la sesion de alguien que se fue.
+Tener un WebSocket abierto **no** cuenta como actividad. Si contara, una
+pestana abierta en tiempo real mantendria viva la sesion de alguien que se
+fue. Hasta la tarea 4.2 la inactividad la miden los requests REST; desde
+ahi, solo `POST /api/v1/auth/activity`, que el navegador manda cuando hay
+interaccion o cuando se esta mirando Tiempo Real en vivo con la pestana
+visible (ADR 0007).
 
 El registro de conexiones por sesion vive en memoria del proceso. Vale
 porque el backend corre con un solo worker (ver `overview.md`, "Riesgos").
