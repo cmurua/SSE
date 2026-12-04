@@ -45,4 +45,7 @@ def test_sin_sesion_responde_418(method: str, path: str):
     response = TestClient(app).request(method, url, headers=AJAX_HEADERS)
 
     assert response.status_code == 418, response.text
-    assert response.json() == {"detail": "Sesión inexistente o vencida"}
+    assert response.json() == {
+        "detail": "Sesión inexistente o vencida",
+        "code": "session_required",
+    }

@@ -127,6 +127,22 @@ def test_touch_de_una_sesion_inexistente_devuelve_false(db_session: Session):
     assert SessionRepository(db_session).touch(_sha256("no-existe"), NOW) is False
 
 
+def test_touch_con_seen_before_solo_guarda_si_la_actividad_es_anterior(db_session: Session):
+    """El tope de POST /auth/activity, en la misma sentencia que el UPDATE."""
+    repository = SessionRepository(db_session)
+    _create(repository)
+    later = NOW + timedelta(seconds=40)
+    session_hash = _sha256("cookie-1")
+
+    assert repository.touch(session_hash, later, seen_before=NOW - timedelta(seconds=1)) is False
+    assert repository.touch(session_hash, later, seen_before=NOW) is True
+    db_session.expire_all()
+
+    found = repository.get(_sha256("cookie-1"))
+    assert found is not None
+    assert found.last_seen_at == later
+
+
 def test_borrar_la_sesion_devuelve_su_usuario(db_session: Session):
     repository = SessionRepository(db_session)
     _create(repository)

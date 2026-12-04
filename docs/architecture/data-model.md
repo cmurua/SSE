@@ -117,7 +117,7 @@ en la tarea 1.7. Una fila por sesion abierta:
 | `service_ticket_hash` | `String(64)`, unico, indice | sha256 del service ticket con el que se creo la sesion. Es la clave con la que CAS pide el Single Logout. |
 | `ip_address` | `String` | |
 | `created_at` | `DateTime(tz)` | |
-| `last_seen_at` | `DateTime(tz)` | Ultima actividad; base del vencimiento por inactividad (`SESSION_IDLE_MINUTES`). |
+| `last_seen_at` | `DateTime(tz)` | Ultima actividad del usuario; base del vencimiento por inactividad (`SESSION_IDLE_MINUTES`). Solo la actualiza `POST /auth/activity` (ADR 0007). |
 | `expires_at` | `DateTime(tz)`, indice | Vencimiento absoluto: `created_at + SESSION_MAX_HOURS`. |
 
 Logout, Single Logout y el vencimiento borran la fila; las vencidas se

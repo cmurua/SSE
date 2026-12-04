@@ -31,10 +31,12 @@ from app.domains.auth.models import UserSession
 from app.domains.auth.service import hash_secret
 from app.main import app
 from tests.domains.auth.test_cas_validator import logout_request
+from tests.sessions import AJAX_HEADERS
 
 LOGIN = "/api/v1/auth/login"
 VALIDATE = "/api/v1/auth/validate"
 ME = "/api/v1/auth/me"
+ACTIVITY = "/api/v1/auth/activity"
 LOGOUT = "/api/v1/auth/logout"
 
 CAS_URL = "https://cas.example.unc.edu.ar"
@@ -126,6 +128,29 @@ def sessions(db_session: Session) -> list[UserSession]:
     return list(db_session.scalars(select(UserSession)))
 
 
+def idle_timeout() -> timedelta:
+    return timedelta(minutes=get_settings().session_idle_minutes)
+
+
+def set_last_seen(db_session: Session, value: datetime) -> None:
+    db_session.execute(update(UserSession).values(last_seen_at=value))
+    db_session.commit()
+
+
+def last_seen(db_session: Session) -> datetime:
+    [row] = sessions(db_session)
+    return row.last_seen_at
+
+
+def make_idle(db_session: Session) -> None:
+    """Deja la sesion con mas de SESSION_IDLE_MINUTES sin actividad."""
+    set_last_seen(db_session, datetime.now(UTC) - idle_timeout() - timedelta(seconds=1))
+
+
+SESSION_REQUIRED_BODY = {"detail": "Sesión inexistente o vencida", "code": "session_required"}
+SESSION_IDLE_BODY = {"detail": "Sesión cerrada por inactividad", "code": "session_idle"}
+
+
 def login_with(client: TestClient, tickets: dict, ticket: str = "ST-1", **cookies: str) -> str:
     """Pasa por /validate con un ticket valido y devuelve la cookie de sesion."""
     tickets[ticket] = JPEREZ
@@ -211,6 +236,23 @@ def test_con_una_sesion_invalida_login_pasa_por_cas(client: TestClient):
     )
 
     assert response.headers["location"].startswith(f"{CAS_URL}/login?")
+
+
+def test_con_una_sesion_inactiva_login_pasa_por_el_logout_por_inactividad(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    """La sesion de CAS sigue abierta: ir directo a CAS entraria sin pedir la
+    contrasena (ADR 0007, D2). Pasa por el logout, que la cierra."""
+    raw = login_with(client, tickets)
+    make_idle(db_session)
+
+    response = client.get(
+        LOGIN, params={"to": "/realtime"}, headers=cookie_header(**{SESSION_COOKIE: raw})
+    )
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "/api/v1/auth/logout?reason=idle"
+    assert sessions(db_session) == []
 
 
 # --- GET /validate -------------------------------------------------------------
@@ -369,6 +411,7 @@ def test_me_con_la_sesion_recien_abierta(client: TestClient, tickets: dict):
         "names": "Juan",
         "last_names": "Perez",
         "full_name": "Juan Perez",
+        "idle_timeout_seconds": get_settings().session_idle_minutes * 60,
     }
 
 
@@ -376,7 +419,7 @@ def test_me_sin_sesion_devuelve_418(client: TestClient):
     response = client.get(ME)
 
     assert response.status_code == 418
-    assert response.json() == {"detail": "Sesión inexistente o vencida"}
+    assert response.json() == SESSION_REQUIRED_BODY
 
 
 def test_me_con_la_sesion_vencida_devuelve_418(
@@ -390,21 +433,115 @@ def test_me_con_la_sesion_vencida_devuelve_418(
     response = client.get(ME, headers=cookie_header(**{SESSION_COOKIE: raw}))
 
     assert response.status_code == 418
+    # El vencimiento comun, no un cierre por inactividad.
+    assert response.json() == SESSION_REQUIRED_BODY
     assert sessions(db_session) == []
 
 
-def test_me_con_la_sesion_inactiva_devuelve_418(
+def test_me_con_la_sesion_inactiva_devuelve_418_session_idle(
     client: TestClient, tickets: dict, db_session: Session
 ):
     raw = login_with(client, tickets)
-    idle = timedelta(minutes=get_settings().session_idle_minutes)
-    db_session.execute(
-        update(UserSession).values(last_seen_at=datetime.now(UTC) - idle - timedelta(minutes=1))
-    )
+    make_idle(db_session)
 
     response = client.get(ME, headers=cookie_header(**{SESSION_COOKIE: raw}))
 
     assert response.status_code == 418
+    assert response.json() == SESSION_IDLE_BODY
+    assert sessions(db_session) == []
+    # Ya borrada, la misma cookie es una sesion inexistente.
+    again = client.get(ME, headers=cookie_header(**{SESSION_COOKIE: raw}))
+    assert again.json() == SESSION_REQUIRED_BODY
+
+
+def test_una_request_no_extiende_la_sesion(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    """ADR 0007: el SPA hace requests solo, sin nadie delante."""
+    raw = login_with(client, tickets)
+    before = datetime.now(UTC) - timedelta(minutes=1)
+    set_last_seen(db_session, before)
+
+    assert client.get(ME, headers=cookie_header(**{SESSION_COOKIE: raw})).status_code == 200
+
+    # Con un UPDATE de last_seen_at, la request habria corrido la inactividad.
+    assert last_seen(db_session) == before
+
+
+# --- POST /activity -------------------------------------------------------------
+
+
+def post_activity(client: TestClient, raw: str | None) -> httpx.Response:
+    cookies = cookie_header(**{SESSION_COOKIE: raw}) if raw else {}
+    return client.post(ACTIVITY, headers={**AJAX_HEADERS, **cookies})
+
+
+def test_la_actividad_extiende_la_sesion(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    raw = login_with(client, tickets)
+    before = datetime.now(UTC) - timedelta(minutes=1)
+    set_last_seen(db_session, before)
+
+    response = post_activity(client, raw)
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert last_seen(db_session) > before + timedelta(seconds=59)
+
+
+def test_un_aviso_a_menos_de_30_s_del_anterior_se_ignora_sin_error(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    raw = login_with(client, tickets)
+    before = datetime.now(UTC) - timedelta(seconds=25)
+    set_last_seen(db_session, before)
+
+    response = post_activity(client, raw)
+
+    assert response.status_code == 204
+    assert last_seen(db_session) == before
+
+
+def test_un_aviso_a_30_s_o_mas_del_anterior_se_guarda(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    raw = login_with(client, tickets)
+    before = datetime.now(UTC) - timedelta(seconds=30)
+    set_last_seen(db_session, before)
+
+    assert post_activity(client, raw).status_code == 204
+
+    assert last_seen(db_session) > before
+
+
+def test_la_actividad_sin_sesion_devuelve_418(client: TestClient):
+    response = post_activity(client, None)
+
+    assert response.status_code == 418
+    assert response.json() == SESSION_REQUIRED_BODY
+
+
+def test_la_actividad_con_la_sesion_inactiva_no_la_revive(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    """Un "Seguir conectado" que llega tarde: la sesion ya vencio."""
+    raw = login_with(client, tickets)
+    make_idle(db_session)
+
+    response = post_activity(client, raw)
+
+    assert response.status_code == 418
+    assert response.json() == SESSION_IDLE_BODY
+    assert sessions(db_session) == []
+
+
+def test_la_actividad_exige_el_header_x_client_ajax(client: TestClient, tickets: dict):
+    raw = login_with(client, tickets)
+
+    response = client.post(ACTIVITY, headers=cookie_header(**{SESSION_COOKIE: raw}))
+
+    assert response.status_code == 403
 
 
 # --- GET /logout ---------------------------------------------------------------
@@ -431,6 +568,36 @@ def test_logout_redirige_al_logout_de_cas(client: TestClient, tickets: dict):
     assert response.headers["location"] == (
         f"{CAS_URL}/logout?service={quote(f'{SERVICE_URL}/login', safe='')}"
     )
+
+
+def test_logout_por_inactividad_vuelve_al_login_con_el_motivo(client: TestClient, tickets: dict):
+    raw = login_with(client, tickets)
+
+    response = client.get(
+        LOGOUT, params={"reason": "idle"}, headers=cookie_header(**{SESSION_COOKIE: raw})
+    )
+
+    assert response.status_code == 302
+    assert response.headers["location"] == (
+        f"{CAS_URL}/logout?service={quote(f'{SERVICE_URL}/login?reason=idle', safe='')}"
+    )
+
+
+@pytest.mark.parametrize("reason", ["otro", "", "IDLE"])
+def test_logout_con_otro_motivo_es_el_logout_comun(
+    client: TestClient, tickets: dict, db_session: Session, reason: str
+):
+    raw = login_with(client, tickets)
+
+    response = client.get(
+        LOGOUT, params={"reason": reason}, headers=cookie_header(**{SESSION_COOKIE: raw})
+    )
+
+    assert response.status_code == 302
+    assert response.headers["location"] == (
+        f"{CAS_URL}/logout?service={quote(f'{SERVICE_URL}/login', safe='')}"
+    )
+    assert audit_entries(db_session)[1:] == [("5f1a2b3c", IP, "logout", "success", None)]
 
 
 def test_logout_borra_la_cookie_con_sus_atributos(client: TestClient, tickets: dict):
@@ -655,6 +822,34 @@ def test_un_logout_sin_sesion_queda_auditado_sin_usuario(
     client.get(LOGOUT)
 
     assert audit_entries(db_session) == [(None, IP, "logout", "success", None)]
+
+
+def test_un_logout_por_inactividad_queda_auditado_con_el_motivo(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    raw = login_with(client, tickets)
+
+    client.get(LOGOUT, params={"reason": "idle"}, headers=cookie_header(**{SESSION_COOKIE: raw}))
+
+    assert audit_entries(db_session)[1:] == [("5f1a2b3c", IP, "logout", "success", "idle")]
+
+
+def test_la_inactividad_que_detecta_el_servidor_queda_auditada(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    """El servidor la da por inactiva y el navegador hace despues el logout:
+    la fila con el usuario la escribe el servidor, y el logout ya no
+    encuentra la sesion (ADR 0007)."""
+    raw = login_with(client, tickets)
+    make_idle(db_session)
+
+    client.get(ME, headers=cookie_header(**{SESSION_COOKIE: raw}))
+    client.get(LOGOUT, params={"reason": "idle"}, headers=cookie_header(**{SESSION_COOKIE: raw}))
+
+    assert audit_entries(db_session)[1:] == [
+        ("5f1a2b3c", IP, "logout", "success", "idle"),
+        (None, IP, "logout", "success", "idle"),
+    ]
 
 
 def test_un_single_logout_queda_auditado(

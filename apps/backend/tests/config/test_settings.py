@@ -1,12 +1,14 @@
 # Configuracion de CAS: las dos propiedades derivadas y el fallback de
-# CAS_INTERNAL_URL. Se construye Settings sin .env y con las variables de CAS
-# borradas del entorno: dentro de Docker el contenedor ya las trae cargadas
-# (env_file del compose) y el test no tiene que depender de esos valores.
+# CAS_INTERNAL_URL; y el limite de inactividad de la sesion. Se construye
+# Settings sin .env y con esas variables borradas del entorno: dentro de
+# Docker el contenedor ya las trae cargadas (env_file del compose) y el test
+# no tiene que depender de esos valores.
 import pytest
+from pydantic import ValidationError
 
 from app.config.settings import Settings
 
-CAS_ENV_VARS = ("CAS_URL", "CAS_INTERNAL_URL", "CAS_SERVICE_URL")
+CAS_ENV_VARS = ("CAS_URL", "CAS_INTERNAL_URL", "CAS_SERVICE_URL", "SESSION_IDLE_MINUTES")
 
 
 @pytest.fixture(autouse=True)
@@ -70,3 +72,28 @@ def test_cas_internal_url_vacia_equivale_a_no_definirla(monkeypatch: pytest.Monk
     monkeypatch.setenv("CAS_INTERNAL_URL", "")
 
     assert make_settings().cas_internal_url is None
+
+
+# --- Inactividad de la sesion (ADR 0007) ---------------------------------------
+
+
+def test_la_inactividad_maxima_es_de_5_minutos_por_defecto():
+    assert make_settings().session_idle_minutes == 5
+
+
+def test_acepta_una_inactividad_de_2_minutos(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("SESSION_IDLE_MINUTES", "2")
+
+    assert make_settings().session_idle_minutes == 2
+
+
+@pytest.mark.parametrize("minutes", ["1", "0", "-5"])
+def test_una_inactividad_menor_a_2_minutos_falla_al_cargar(
+    monkeypatch: pytest.MonkeyPatch, minutes: str
+):
+    """El aviso aparece 60 s antes del cierre: con menos de 2 minutos no
+    queda ni un minuto sin aviso."""
+    monkeypatch.setenv("SESSION_IDLE_MINUTES", minutes)
+
+    with pytest.raises(ValidationError, match="session_idle_minutes"):
+        make_settings()

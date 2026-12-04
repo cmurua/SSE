@@ -13,27 +13,20 @@ from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends
 from fastapi.security import APIKeyCookie
 from sqlalchemy.orm import Session
 
 from app.config.settings import Settings, get_settings
 from app.core.exceptions import SessionRequiredError
 from app.db.session import SessionLocal, get_db
-from app.domains.audit.dependencies import get_audit_service
+from app.domains.audit.dependencies import ClientIp, get_audit_service
 from app.domains.audit.repository import AuditRepository
 from app.domains.audit.service import AuditService
 from app.domains.auth.cas import CasTicketValidator, TicketValidator
 from app.domains.auth.repository import SessionRepository
 from app.domains.auth.schemas import AuthenticatedUser
 from app.domains.auth.service import AuthService
-
-# Convencion de `connect-cas2`, la libreria de los templates de la UNC: un
-# request AJAX sin sesion recibe 418, y el SPA lo trata como "Se cerro la
-# sesion". Un 401 no sirve para eso: no hay credenciales que el navegador
-# pueda volver a mandar, hay que pasar de nuevo por CAS.
-SESSION_REQUIRED_STATUS = 418
-SESSION_REQUIRED_DETAIL = "Sesión inexistente o vencida"
 
 # auto_error=False: sin cookie llega None y el 418 lo armamos nosotros (por
 # defecto seria un 401). Se usa APIKeyCookie y no request.cookies para que
@@ -94,25 +87,22 @@ def get_auth_service_factory(
 AuthServiceFactoryDep = Annotated[AuthServiceFactory, Depends(get_auth_service_factory)]
 
 
-def session_required() -> HTTPException:
-    return HTTPException(status_code=SESSION_REQUIRED_STATUS, detail=SESSION_REQUIRED_DETAIL)
-
-
 def get_current_user(
-    raw: Annotated[str | None, Depends(session_cookie)], service: AuthServiceDep
+    raw: Annotated[str | None, Depends(session_cookie)], service: AuthServiceDep, ip: ClientIp
 ) -> AuthenticatedUser:
     """Usuario de la sesion de la cookie, o 418.
 
     No hay roles (confirmado): la unica distincion es con o sin sesion, asi
     que esta dependency es todo lo que hace falta para marcar un endpoint
     como "requiere sesion".
+
+    El 418 lo arma session_required_handler() (core/exceptions.py) a partir
+    de la excepcion: `code = "session_idle"` si vencio por inactividad,
+    `"session_required"` en el resto de los casos.
     """
     if not raw:
-        raise session_required()
-    try:
-        return service.resolve(raw, datetime.now(UTC))
-    except SessionRequiredError:
-        raise session_required() from None
+        raise SessionRequiredError("Sin cookie de sesion")
+    return service.resolve(raw, datetime.now(UTC), ip)
 
 
 # Alias para que proteger un endpoint sea una anotacion y no cuatro lineas:

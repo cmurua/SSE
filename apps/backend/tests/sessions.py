@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from app.config.settings import get_settings
 from app.core.exceptions import SessionRequiredError
 from app.domains.auth.schemas import AuthenticatedUser
+from app.domains.auth.service import SessionDeadline
 
 # La cookie lleva el usuario en claro, para que cada test elija quien es.
 TEST_SESSION_PREFIX = "sesion-de-prueba:"
@@ -50,7 +51,7 @@ SESSION_ID_PREFIX = "hash-de-"
 class StubAuthService:
     """Reemplazo de AuthService que acepta solo las cookies de session_headers()."""
 
-    def resolve(self, raw: str, now: datetime) -> AuthenticatedUser:
+    def resolve(self, raw: str, now: datetime, ip: str) -> AuthenticatedUser:
         if not raw.startswith(TEST_SESSION_PREFIX):
             raise SessionRequiredError("La sesion no existe")
         user_id = raw.removeprefix(TEST_SESSION_PREFIX)
@@ -62,11 +63,14 @@ class StubAuthService:
             full_name=user_id,
         )
 
-    def session_deadline(self, session_id: str, now: datetime) -> datetime | None:
-        # Mas de lo que dura cualquier test: el vigilante no llega a cerrar.
+    def session_deadline(self, session_id: str, now: datetime, ip: str) -> SessionDeadline:
         if not session_id.startswith(SESSION_ID_PREFIX):
-            return None
-        return now + timedelta(hours=1)
+            raise SessionRequiredError("La sesion no existe")
+        # Mas de lo que dura cualquier test: el vigilante no llega a cerrar.
+        return SessionDeadline(at=now + timedelta(hours=1), idle=False)
+
+    def record_activity(self, session_id: str, now: datetime) -> bool:
+        return True
 
 
 @contextmanager

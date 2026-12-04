@@ -4,13 +4,15 @@
 from functools import lru_cache
 from urllib.parse import urlsplit
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.mqtt.topics import DEFAULT_SERMO_TOPIC, SERMO_QOS
 
 # El navegador no escribe estos puertos en el header Origin.
 _DEFAULT_PORTS = {"http": 80, "https": 443}
+
+SESSION_IDLE_MIN_MINUTES = 2
 
 
 class Settings(BaseSettings):
@@ -44,7 +46,10 @@ class Settings(BaseSettings):
     # False solo en desarrollo por HTTP: con Secure el navegador no manda la
     # cookie si el sitio no es HTTPS.
     session_cookie_secure: bool = True
-    session_idle_minutes: int = 60
+    # Inactividad maxima (ADR 0007). Solo la extiende POST /auth/activity.
+    # Minimo 2: el frontend avisa 60 s antes del cierre, y tiene que quedar
+    # al menos un minuto sin aviso. Un valor menor falla al arrancar.
+    session_idle_minutes: int = Field(default=5, ge=SESSION_IDLE_MIN_MINUTES)
     session_max_hours: int = 12
 
     realtime_max_latency_seconds: int = 2

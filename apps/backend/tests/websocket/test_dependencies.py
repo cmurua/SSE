@@ -8,6 +8,8 @@
 # Single Logout cortan los WebSockets abiertos de la sesion.
 from __future__ import annotations
 
+import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -16,25 +18,24 @@ import pytest
 from fastapi import FastAPI, WebSocket, WebSocketException
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from starlette.websockets import WebSocketDisconnect
 
 from app.config.settings import Settings, get_settings
-from app.core.exceptions import websocket_exception_handler
+from app.core.exceptions import SESSION_REQUIRED_DETAIL, websocket_exception_handler
 from app.db.session import get_db
+from app.domains.audit.models import AuditLog
 from app.domains.audit.repository import AuditRepository
 from app.domains.audit.service import AuditService
 from app.domains.auth.cas import FakeTicketValidator
-from app.domains.auth.dependencies import (
-    SESSION_REQUIRED_DETAIL,
-    get_auth_service_factory,
-    get_ticket_validator,
-)
+from app.domains.auth.dependencies import get_auth_service_factory, get_ticket_validator
 from app.domains.auth.models import UserSession
 from app.domains.auth.repository import SessionRepository
 from app.domains.auth.router import router as auth_router
 from app.domains.auth.service import AuthService, hash_secret
 from app.main import app
+from app.websocket import dependencies as ws_dependencies
 from app.websocket import sessions
 from app.websocket.dependencies import ORIGIN_NOT_ALLOWED_REASON, CurrentUserWS
 from app.websocket.events import WSCloseCode
@@ -52,6 +53,8 @@ SESSION_COOKIE = get_settings().session_cookie_name
 
 RAW = "cookie-de-jperez"
 TICKET = "ST-1-abcdef"
+IDLE = timedelta(minutes=get_settings().session_idle_minutes)
+SESSION_IDLE = "session_idle"
 
 
 class RecordingApp:
@@ -103,14 +106,20 @@ def recorder(executed, db_session: Session, settings: Settings) -> RecordingApp:
         while (await websocket.receive())["type"] != "websocket.disconnect":
             pass
 
+    # Una sola conexion de base para todo el test (la de `db_session`): los
+    # vigilantes, que consultan desde hilos, se turnan para usarla. En la app
+    # cada consulta abre su propia sesion de base.
+    lock = threading.Lock()
+
     @contextmanager
     def open_service() -> Iterator[AuthService]:
-        yield AuthService(
-            FakeTicketValidator({}),
-            SessionRepository(db_session),
-            AuditService(AuditRepository(db_session)),
-            settings,
-        )
+        with lock:
+            yield AuthService(
+                FakeTicketValidator({}),
+                SessionRepository(db_session),
+                AuditService(AuditRepository(db_session)),
+                settings,
+            )
 
     test_app.dependency_overrides[get_db] = lambda: db_session
     test_app.dependency_overrides[get_settings] = lambda: settings
@@ -134,9 +143,16 @@ def add_session(
     *,
     ticket: str = TICKET,
     expires_in: timedelta = timedelta(hours=12),
+    idle_in: timedelta | None = None,
 ) -> str:
-    """Crea la sesion en la base y devuelve su id."""
+    """Crea la sesion en la base y devuelve su id.
+
+    Con `idle_in`, la ultima actividad queda tal que la sesion vence por
+    inactividad en ese tiempo (negativo: ya vencida).
+    """
     now = datetime.now(UTC)
+    if idle_in is not None:
+        now = now - IDLE + idle_in
     SessionRepository(db_session).create(
         session_hash=hash_secret(raw),
         user_id="5f1a2b3c",
@@ -179,6 +195,14 @@ def expect_close(websocket) -> WebSocketDisconnect:
 def rows(db_session: Session) -> list[UserSession]:
     db_session.expire_all()
     return list(db_session.scalars(select(UserSession)))
+
+
+def audit_entries(db_session: Session) -> list[tuple]:
+    db_session.expire_all()
+    return [
+        (row.user, row.ip_address, row.action, row.detail)
+        for row in db_session.scalars(select(AuditLog).order_by(AuditLog.id))
+    ]
 
 
 # --- Conexion aceptada -------------------------------------------------------
@@ -234,8 +258,25 @@ def test_sesion_vencida_cierra_con_1008(client: TestClient, db_session: Session)
     closed = connect_and_expect_close(client, headers=browser())
 
     assert closed.code == WSCloseCode.POLICY_VIOLATION
+    assert closed.reason == SESSION_REQUIRED_DETAIL
     # Y se borra, como en REST.
     assert rows(db_session) == []
+
+
+def test_sesion_inactiva_cierra_con_1008_session_idle(
+    client: TestClient, db_session: Session, executed: list[str]
+):
+    add_session(db_session, idle_in=timedelta(seconds=-1))
+
+    closed = connect_and_expect_close(client, headers=browser())
+
+    assert closed.code == WSCloseCode.POLICY_VIOLATION
+    # El unico motivo que lee el cliente: hace el cierre por inactividad.
+    assert closed.reason == SESSION_IDLE
+    assert executed == []
+    assert rows(db_session) == []
+    # Con la IP de quien abrio el WebSocket.
+    assert audit_entries(db_session) == [("5f1a2b3c", "testclient", "logout", "idle")]
 
 
 @pytest.mark.parametrize(
@@ -342,6 +383,96 @@ def test_cierra_la_conexion_cuando_vence_la_sesion(client: TestClient, db_sessio
     # La sesion vencida se borra y la conexion sale del registro.
     assert rows(db_session) == []
     wait_until(lambda: sessions.open_count(session_id) == 0)
+
+
+def test_cierra_la_conexion_abierta_cuando_vence_la_inactividad(
+    client: TestClient, db_session: Session
+):
+    """Mirar Tiempo Real no hace requests: si nadie avisa actividad, el
+    vigilante corta la conexion al vencer la inactividad."""
+    session_id = add_session(db_session, idle_in=timedelta(seconds=1))
+
+    with client.websocket_connect(URL, headers=browser()) as websocket:
+        websocket.receive_json()
+
+        closed = expect_close(websocket)
+
+    assert closed.code == WSCloseCode.POLICY_VIOLATION
+    assert closed.reason == SESSION_IDLE
+    assert rows(db_session) == []
+    assert audit_entries(db_session) == [("5f1a2b3c", "testclient", "logout", "idle")]
+    wait_until(lambda: sessions.open_count(session_id) == 0)
+
+
+def test_con_dos_pestanas_las_dos_cierran_con_session_idle(
+    client: TestClient, db_session: Session
+):
+    """Los dos vigilantes despiertan a la vez. El primero borra la sesion; el
+    segundo ya no la encuentra, y tiene que cerrar igual con `session_idle`:
+    con otro motivo, esa pestana volveria al login sin cerrar CAS."""
+    add_session(db_session, idle_in=timedelta(seconds=1))
+
+    with (
+        client.websocket_connect(URL, headers=browser()) as first,
+        client.websocket_connect(URL, headers=browser()) as second,
+    ):
+        first.receive_json()
+        second.receive_json()
+
+        closed = [expect_close(first), expect_close(second)]
+
+    assert [c.reason for c in closed] == [SESSION_IDLE, SESSION_IDLE]
+    # Una sola fila: la del vigilante que la borro.
+    assert len(audit_entries(db_session)) == 1
+
+
+def test_la_actividad_corre_el_vencimiento_del_vigilante(
+    client: TestClient, db_session: Session
+):
+    """El vigilante despierta al vencimiento que leyo, vuelve a consultar y
+    sigue durmiendo si POST /auth/activity lo corrio."""
+    session_id = add_session(db_session, idle_in=timedelta(seconds=1))
+
+    with client.websocket_connect(URL, headers=browser()) as websocket:
+        websocket.receive_json()
+        SessionRepository(db_session).touch(session_id, datetime.now(UTC))
+
+        # Pasado el vencimiento original, sigue abierta.
+        time.sleep(2.5)
+        assert sessions.open_count(session_id) == 1
+        assert len(rows(db_session)) == 1
+
+
+def test_despues_de_una_falla_de_la_base_sigue_sabiendo_que_vencia_por_inactividad(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    """La consulta falla una vez y, mientras tanto, otra pestana borra la
+    sesion por inactividad. Al reintentar ya no la encuentra: tiene que cerrar
+    con `session_idle` por el ultimo vencimiento que leyo, no por el del
+    reintento."""
+    monkeypatch.setattr(ws_dependencies, "DB_RETRY_SECONDS", 1.5)
+    session_id = add_session(db_session, idle_in=timedelta(seconds=1))
+    original = AuthService.session_deadline
+    calls = 0
+
+    def flaky(self, *args, **kwargs):
+        nonlocal calls
+        calls += 1
+        # La 1ra es la del handshake; la 2da, la del vigilante al despertar.
+        if calls == 2:
+            SessionRepository(db_session).delete(session_id)
+            raise OperationalError("SELECT user_sessions", {}, Exception("base caida"))
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(AuthService, "session_deadline", flaky)
+
+    with client.websocket_connect(URL, headers=browser()) as websocket:
+        websocket.receive_json()
+
+        closed = expect_close(websocket)
+
+    assert calls == 3
+    assert closed.reason == SESSION_IDLE
 
 
 async def test_cerrar_un_socket_muerto_no_deja_una_excepcion_suelta():

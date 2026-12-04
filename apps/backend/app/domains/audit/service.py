@@ -36,6 +36,9 @@ RESULT_FAILURE = "failure"
 # ocurren en CAS: el SSE nunca las ve.
 DETAIL_INVALID_TICKET = "invalid_ticket"
 DETAIL_CAS_UNAVAILABLE = "cas_unavailable"
+# Motivo de un logout por inactividad (ADR 0007): lo escribe AuthService al
+# detectarla, y el logout con `reason=idle` que hace despues el navegador.
+DETAIL_IDLE = "idle"
 
 LogoutAction = Literal["logout", "slo"]
 
@@ -62,13 +65,18 @@ class AuditService:
             detail=detail,
         )
 
-    def log_logout(self, user: str | None, ip: str, action: LogoutAction) -> None:
+    def log_logout(
+        self, user: str | None, ip: str, action: LogoutAction, detail: str | None = None
+    ) -> None:
         """Deja constancia de un cierre de sesion: `logout` o `slo`.
 
         `user` es None si no habia sesion que cerrar (p. ej. un logout con la
-        sesion ya vencida). No lanza, como log_access().
+        sesion ya vencida). `detail` es el motivo, si lo hay: DETAIL_IDLE.
+        No lanza, como log_access().
         """
-        self._record_access(user=user, ip=ip, action=action, result=RESULT_SUCCESS, detail=None)
+        self._record_access(
+            user=user, ip=ip, action=action, result=RESULT_SUCCESS, detail=detail
+        )
 
     def log_error(self, user: str | None, ip: str, detail: str) -> None:
         raise NotImplementedError

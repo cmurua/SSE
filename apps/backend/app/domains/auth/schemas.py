@@ -9,7 +9,7 @@ class AuthenticatedUser(BaseModel):
     autentique. No hay roles (confirmado), asi que tampoco hay permisos que
     representar.
 
-    Es tambien la respuesta de GET /auth/me.
+    GET /auth/me responde esto mas la configuracion de la sesion (Me).
     """
 
     # sha256 de la cookie: identifica la sesion (p. ej. para cerrarla) sin ser
@@ -21,3 +21,12 @@ class AuthenticatedUser(BaseModel):
     names: str | None
     last_names: str | None
     full_name: str
+
+
+class Me(AuthenticatedUser):
+    """Respuesta de GET /auth/me: el usuario y lo que el SPA necesita saber de
+    la sesion."""
+
+    # SESSION_IDLE_MINUTES en segundos: el SPA cuenta la inactividad con este
+    # valor y no con uno fijo en su codigo (ADR 0007).
+    idle_timeout_seconds: int

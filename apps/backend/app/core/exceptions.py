@@ -1,6 +1,7 @@
 # Excepciones de dominio y sus handlers HTTP. Los dominios lanzan estas
 # excepciones; este modulo centraliza como se traducen a respuestas HTTP.
-from fastapi import WebSocket, WebSocketException
+from fastapi import Request, WebSocket, WebSocketException
+from fastapi.responses import JSONResponse
 from starlette.websockets import WebSocketState
 
 
@@ -32,12 +33,54 @@ class CasUnavailableError(DomainError):
 # --- Sesion -----------------------------------------------------------------
 
 
+# Convencion de `connect-cas2`, la libreria de los templates de la UNC: un
+# request AJAX sin sesion recibe 418, y el SPA lo trata como "Se cerro la
+# sesion". Un 401 no sirve para eso: no hay credenciales que el navegador
+# pueda volver a mandar, hay que pasar de nuevo por CAS.
+SESSION_REQUIRED_STATUS = 418
+
+
 class SessionRequiredError(DomainError):
     """No hay una sesion valida: no existe, vencio o fue revocada.
 
     Tambien la lanza el login cuando CAS rechaza el ticket: en los dos casos
     el resultado es el mismo, el usuario tiene que (volver a) pasar por CAS.
+
+    En REST es un 418 con `detail` (texto para humanos) y `code` (lo que lee
+    el SPA); ver session_required_handler().
     """
+
+    code = "session_required"
+    detail = "Sesión inexistente o vencida"
+
+
+class SessionIdleError(SessionRequiredError):
+    """La sesion vencio por inactividad (ADR 0007).
+
+    El SPA la trata distinto que al resto: hace el cierre por inactividad
+    (logout con `reason=idle`, que cierra tambien la sesion de CAS) en vez de
+    volver al login. Por eso viaja con su propio `code`, en el 418 y como
+    motivo del cierre 1008 de los WebSocket.
+    """
+
+    code = "session_idle"
+    detail = "Sesión cerrada por inactividad"
+
+
+SESSION_REQUIRED_DETAIL = SessionRequiredError.detail
+SESSION_IDLE_CODE = SessionIdleError.code
+
+
+async def session_required_handler(request: Request, exc: SessionRequiredError) -> JSONResponse:
+    """418 con `{"detail", "code"}`.
+
+    Un handler y no HTTPException: esa solo admite `{"detail": ...}`, y el
+    SPA decide por `code` (no por `detail`, que puede cambiar de redaccion).
+    """
+    return JSONResponse(
+        status_code=SESSION_REQUIRED_STATUS,
+        content={"detail": exc.detail, "code": exc.code},
+    )
 
 
 # --- WebSocket --------------------------------------------------------------
