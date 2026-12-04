@@ -136,7 +136,9 @@ sequenceDiagram
   - vencimiento absoluto: `SESSION_MAX_HOURS`;
   - vencimiento por inactividad: `SESSION_IDLE_MINUTES`.
 
-  La Milestone 4 (cierre por inactividad) se monta sobre estos campos.
+  La Milestone 4 (cierre por inactividad) se monta sobre estos campos. El
+  ADR 0007 define que cuenta como actividad: a partir de la tarea 4.2 solo
+  `POST /auth/activity` actualiza `last_seen_at`, no cualquier request.
 
 ### Sin sesion
 - REST responde **418** (convencion de `connect-cas2` y `cas-client`). El
@@ -194,7 +196,7 @@ Variables nuevas del backend (nombres alineados con los templates):
 | `CAS_SLO_ENABLED` | `true` | Atiende el `POST` de Single Logout. |
 | `SESSION_COOKIE_NAME` | `sse_session` | |
 | `SESSION_COOKIE_SECURE` | `true` | `false` solo en desarrollo por HTTP. |
-| `SESSION_IDLE_MINUTES` | `60` | Inactividad maxima. |
+| `SESSION_IDLE_MINUTES` | `60` | Inactividad maxima. Pasa a `5` en la tarea 4.2 (ADR 0007). |
 | `SESSION_MAX_HOURS` | `12` | Vida maxima de una sesion. |
 
 Se eliminan:

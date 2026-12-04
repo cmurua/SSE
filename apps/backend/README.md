@@ -32,7 +32,7 @@ tokens. En desarrollo, CAS es el mock de `docker compose`
 | `CAS_SLO_ENABLED` | `true` | Atiende el `POST` de Single Logout que manda CAS. |
 | `SESSION_COOKIE_NAME` | `sse_session` | Nombre de la cookie de sesion. |
 | `SESSION_COOKIE_SECURE` | `false` | `true` en todo entorno con HTTPS. Con `true`, el navegador no manda la cookie a `http://localhost`. |
-| `SESSION_IDLE_MINUTES` | `60` | Inactividad maxima (sin requests REST). |
+| `SESSION_IDLE_MINUTES` | `60` | Inactividad maxima (sin requests REST). Desde la tarea 4.2: `5` por defecto, y solo cuenta `POST /auth/activity` (ADR 0007). |
 | `SESSION_MAX_HOURS` | `12` | Vida maxima de una sesion. |
 
 En el navegador el SSE se usa siempre por `http://localhost:5173`, el

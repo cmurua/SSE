@@ -30,6 +30,15 @@
   decision del equipo. Se retiro el stub (endpoint `POST /reports`, tabla
   `reports` y pantalla de Sugerencias) en la tarea 6.1; la migracion
   `c4e8a1f05b37` borra la tabla.
+- Cierre de sesion por inactividad (Milestone 4): a los 5 minutos sin
+  actividad (`SESSION_IDLE_MINUTES`), con un aviso 60 s antes. Cuenta como
+  actividad la interaccion con la pagina y mirar Tiempo Real en vivo con la
+  pestana visible; las requests automaticas no. Solo
+  `POST /api/v1/auth/activity` actualiza `last_seen_at`, y el servidor
+  rechaza la sesion inactiva por su cuenta (418 / 1008 `session_idle`). El
+  cierre es el logout de siempre: cierra tambien la sesion de CAS. Las
+  pestanas se sincronizan con `BroadcastChannel`. Ver
+  `docs/decisions/0007-inactividad-de-sesion.md`.
 
 ## Verificacion del RNF01 (latencia de 2 s o menos)
 
