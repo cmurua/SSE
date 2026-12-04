@@ -62,7 +62,9 @@ uvicorn app.main:app --proxy-headers --forwarded-allow-ips=<ip de nginx>
 
 `--forwarded-allow-ips` tiene que ser solo la IP de nginx: con `*`,
 cualquiera que llegue directo al backend podria poner la IP que quiera en
-la auditoria. En desarrollo (`docker compose`) no hace falta.
+la auditoria. En desarrollo (`docker compose`) no hace falta. El despliegue
+de prueba (`docker-compose.deploy.yml`, ver `infra/nginx/README.md`) ya lo
+corre asi, con la IP fija de nginx.
 
 ## Migraciones
 

@@ -17,8 +17,13 @@ build/
 .env
 .env.*
 !.env.example
+!.env.deploy.example
 
 # Docker
+# Certificados TLS del despliegue (infra/nginx/README.md): la clave privada
+# nunca se versiona.
+infra/nginx/certs/*
+!infra/nginx/certs/.gitkeep
 *.pid
 
 # Editors / OS

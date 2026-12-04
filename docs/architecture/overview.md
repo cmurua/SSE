@@ -6,9 +6,8 @@
   organizada por dominios. Comunicacion REST + WebSockets. Base de datos
   PostgreSQL. Frontend React + TypeScript, cliente unicamente web. Sesion
   de servidor iniciada con el Autenticador de la UNC (CAS); sin roles, todos
-  los usuarios tienen el mismo privilegio. Despliegue local/desarrollo con
-  Docker Compose. Tests unitarios solamente (sin integracion/E2E
-  confirmados).
+  los usuarios tienen el mismo privilegio. Desarrollo local con Docker
+  Compose. Tests unitarios solamente (sin integracion/E2E confirmados).
 - Modelo de datos operativos: tabla ancha, una fila por muestra temporal
   (~1 muestra/segundo), una columna por variable (~30 variables). Mismo
   esquema para tiempo real e historicos.
@@ -167,6 +166,18 @@ primero.
   superconjunto de formatos probables y la fuente de muestras esta detras
   de un puerto (`domains/reactor_data/sources/`) para que definirlo no
   toque el resto. Ver ADR 0004, seccion "pendiente de confirmar".
+- Despliegue de prueba (tarea 1.14, `docker-compose.deploy.yml`): el stack
+  de desarrollo detras de nginx con TLS, en el dominio publico del SSE y
+  contra el Autenticador real, sin el mock. Lo exige CAS, que solo registra
+  servicios con URL HTTPS. nginx sirve SPA y API bajo el mismo origen:
+  - `/` es el build del SPA, con fallback a `index.html`;
+  - `/api/` va al backend, incluidos los WebSocket.
+
+  uvicorn corre con `--proxy-headers` y le cree el `X-Forwarded-For` solo a
+  nginx, para que la auditoria registre la IP real. El ticket de CAS se
+  enmascara tambien en el log de nginx. Ver `infra/nginx/README.md`.
+  Lo que falta para produccion esta en `infra/nginx/README.md`, seccion
+  "Pendientes para produccion".
 - Catalogo de ~30 variables del reactor: se tomo como referencia el mock
   del prototipo de frontend (`SSE V1.zip`, `mockData.jsx`). La lista real
   de variables/IDs/unidades debe confirmarse con el SIR/SSO antes de
@@ -196,6 +207,7 @@ primero.
 
 ## Evoluciones futuras
 
-- Imagenes Docker de produccion (multi-stage) + `infra/nginx/`.
+- Imagenes Docker de produccion (multi-stage). El despliegue de prueba usa
+  las de desarrollo detras de `infra/nginx/`.
 - Redis para pub-sub de WebSocket si crece la concurrencia.
 - Tests de integracion/E2E si el alcance del proyecto lo requiere mas adelante.

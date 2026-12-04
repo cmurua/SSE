@@ -1,0 +1,135 @@
+# Reverse proxy del despliegue (tarea 1.14). Ver infra/nginx/README.md.
+#
+# Plantilla: al arrancar, la imagen oficial de nginx la pasa por envsubst y
+# deja el resultado en /etc/nginx/conf.d/default.conf, reemplazando el
+# default.conf de la imagen. Solo se sustituyen las variables SSE_*
+# (NGINX_ENVSUBST_FILTER en docker-compose.deploy.yml); las de nginx, como
+# $host o $request_uri, quedan como estan.
+#
+#   SSE_DOMAIN        dominio publico del SSE, sin esquema ni puerto.
+#   SSE_TLS_CERT      certificado (cadena completa), relativo a /etc/nginx/tls.
+#   SSE_TLS_KEY       clave privada, relativa a /etc/nginx/tls.
+#   SSE_HSTS_MAX_AGE  segundos de HSTS; 0 para probar en local.
+#
+# Solo IPv4 adentro del contenedor: la red de Compose no tiene IPv6, y Docker
+# entrega en IPv4 las conexiones IPv6 que llegan al host.
+#
+# SPA y API bajo el mismo origen (ADR 0003): la cookie de sesion es de
+# primera parte y no hace falta CORS.
+
+# WebSocket: "Connection: upgrade" solo si el cliente lo pidio.
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# El ticket de CAS viaja en la URL de /api/v1/auth/validate. Quien lea el log
+# antes de que se use podria abrir una sesion con el, asi que se enmascara,
+# como en el log de uvicorn (app/config/logging.py). El Referer tambien, por
+# las dudas: hoy ninguna pagina tiene el ticket en la URL.
+map $request $sse_request {
+    "~^(?<sse_req_head>.*[?&]ticket=)[^&\s]*(?<sse_req_tail>.*)$" "${sse_req_head}[REDACTED]${sse_req_tail}";
+    default $request;
+}
+
+map $http_referer $sse_referer {
+    "~^(?<sse_ref_head>.*[?&]ticket=)[^&\s]*(?<sse_ref_tail>.*)$" "${sse_ref_head}[REDACTED]${sse_ref_tail}";
+    default $http_referer;
+}
+
+# El formato "combined" de nginx, con el request y el Referer enmascarados.
+log_format sse_redacted '$remote_addr - $remote_user [$time_local] '
+                        '"$sse_request" $status $body_bytes_sent '
+                        '"$sse_referer" "$http_user_agent"';
+
+server_tokens off;
+
+# DNS de Docker. El backend se resuelve en cada request (ver location /api/):
+# si se recrea el contenedor cambia de IP, y nginx resuelve los nombres fijos
+# una sola vez, al arrancar.
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+# HTTP: solo el desafio de Let's Encrypt y la redireccion a HTTPS.
+server {
+    listen 80;
+    server_name ${SSE_DOMAIN};
+
+    # access_log en cada server: si se declarara a nivel http, se sumaria al
+    # access_log "main" del nginx.conf de la imagen, que no enmascara nada.
+    access_log /var/log/nginx/access.log sse_redacted;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/acme;
+    }
+
+    location / {
+        # El dominio configurado y no $host: el Host lo elige el cliente.
+        return 301 https://${SSE_DOMAIN}$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${SSE_DOMAIN};
+
+    access_log /var/log/nginx/access.log sse_redacted;
+
+    ssl_certificate     /etc/nginx/tls/${SSE_TLS_CERT};
+    ssl_certificate_key /etc/nginx/tls/${SSE_TLS_KEY};
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:SSL:10m;
+    ssl_session_timeout 1d;
+
+    # La cookie de sesion ya es Secure; HSTS evita ademas que el primer
+    # request a http:// salga sin cifrar. Sin includeSubDomains: el dominio
+    # es de la UNC y sus subdominios no son nuestros. En local va en 0: HSTS
+    # es por host y no por puerto, y forzaria https en http://localhost:5173.
+    add_header Strict-Transport-Security "max-age=${SSE_HSTS_MAX_AGE}" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    # API REST y WebSocket. Tambien el POST de Single Logout que manda CAS a
+    # /api/v1/auth/validate.
+    location /api/ {
+        # Con variable, nginx resuelve el nombre en cada request (resolver de
+        # arriba). Sin URI despues del host: el backend recibe el path tal
+        # como lo mando el cliente, con /api.
+        set $sse_backend http://backend:8000;
+        proxy_pass $sse_backend;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host $host;
+        # Se pisa en lugar de agregar ($proxy_add_x_forwarded_for): nginx es
+        # el borde, y un X-Forwarded-For del cliente seria una IP inventada en
+        # la auditoria. uvicorn lo acepta solo de nginx (--forwarded-allow-ips).
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        # El Origin pasa tal cual (nginx no lo toca): el backend rechaza el
+        # WebSocket si no coincide con CAS_SERVICE_URL. El timeout de lectura
+        # por defecto (60 s) alcanza: uvicorn manda un ping cada 20 s.
+    }
+
+    # Build del SPA. Los archivos de assets/ llevan un hash en el nombre: se
+    # pueden cachear para siempre.
+    location /assets/ {
+        root /usr/share/nginx/html;
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    # Lo demas: archivos de public/ (manual en PDF) y, si no existe, el
+    # index.html, para que React Router resuelva la ruta. index.html no se
+    # cachea: es el que apunta a los assets de cada build.
+    location / {
+        root /usr/share/nginx/html;
+        expires -1;
+        # Sin $uri/: un directorio (/manual/) daria 403 en lugar del SPA.
+        try_files $uri /index.html;
+    }
+}
