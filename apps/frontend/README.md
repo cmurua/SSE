@@ -58,6 +58,13 @@ actividad.
   a mirarla en `visibilitychange`: el navegador frena los timers de las
   pestanas ocultas, y una pestana que vuelve despues del limite cierra en el
   acto.
+- **El aviso** es `src/features/auth/components/IdleWarningDialog.tsx`,
+  montado en `AppShell`. Aparece 60 s antes del cierre (`WARN_BEFORE_MS`,
+  relativo al cierre) con la cuenta regresiva y dos botones: "Seguir
+  conectado" (`idle.stayConnected()`) y "Cerrar sesion ahora" (el logout
+  manual). Es un `alertdialog` modal con el foco en "Seguir conectado". Solo
+  muestra el estado del contexto (`idle.warning`, `idle.closesAt`): que
+  aparezca y se cierre en todas las pestanas lo resuelve la cuenta.
 - **Que cuenta como actividad**: `pointerdown`, `pointermove`, `keydown`,
   `wheel`, `scroll` y `touchstart`, y mirar Tiempo Real en vivo (D1). Esto
   ultimo lo avisa la pantalla con `markActivity()`
@@ -107,6 +114,12 @@ Para probar el aviso sin esperar 5 minutos, `SESSION_IDLE_MINUTES=2` en
 ```
 npm run test
 ```
+
+Corren en Node, sin DOM: las pantallas se renderizan a HTML con
+`react-dom/server` y la logica se prueba aparte, sin React. Un test que
+necesita clics, foco o eventos de la pagina pide DOM solo para su archivo,
+con `// @vitest-environment happy-dom` en la primera linea (p. ej.
+`IdleWarningDialog.test.tsx`).
 
 Pantallas portadas desde el prototipo de Claude Design (`SSE V1.zip`):
 Home, Login, Realtime, Historicals (ex-"Histories"), Help, About. La de
