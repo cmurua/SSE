@@ -11,7 +11,11 @@ import {
   wsBaseUrl,
 } from "./wsClient";
 
-vi.mock("@/services/api/session", () => ({ notifySessionExpired: vi.fn() }));
+// Parcial: sessionEndFromCode() es la real, para ver que se lee el motivo.
+vi.mock("@/services/api/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/api/session")>()),
+  notifySessionExpired: vi.fn(),
+}));
 
 function setup() {
   const events: WsEvent[] = [];
@@ -164,12 +168,38 @@ describe("createWsClient", () => {
     client.connect();
     FakeWebSocket.last().serverOpen();
     // Logout o Single Logout: el backend cierra los sockets de la sesion.
-    FakeWebSocket.last().serverClose(WS_CLOSE_CODES.POLICY_VIOLATION);
+    FakeWebSocket.last().serverClose(WS_CLOSE_CODES.POLICY_VIOLATION, "Sesión inexistente o vencida");
 
     expect(client.status).toBe("closed");
     expect(notifySessionExpired).toHaveBeenCalledOnce();
+    expect(notifySessionExpired).toHaveBeenCalledWith("expired");
     vi.advanceTimersByTime(60_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it("un 1008 con motivo session_idle avisa el cierre por inactividad", () => {
+    const { client } = setup();
+    client.connect();
+    FakeWebSocket.last().serverOpen();
+    // El vigilante del servidor: la sesion vencio con la conexion abierta.
+    FakeWebSocket.last().serverClose(WS_CLOSE_CODES.POLICY_VIOLATION, "session_idle");
+
+    expect(client.status).toBe("closed");
+    expect(notifySessionExpired).toHaveBeenCalledOnce();
+    expect(notifySessionExpired).toHaveBeenCalledWith("idle");
+    vi.advanceTimersByTime(60_000);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it("el motivo solo se lee en el 1008", () => {
+    const { client } = setup();
+    client.connect();
+    FakeWebSocket.last().serverOpen();
+
+    FakeWebSocket.last().serverClose(WS_CLOSE_CODES.TRY_AGAIN_LATER, "session_idle");
+
+    expect(client.status).toBe("reconnecting");
+    expect(notifySessionExpired).not.toHaveBeenCalled();
   });
 
   it("un 1008 en el handshake (sin sesion) tampoco reintenta", () => {

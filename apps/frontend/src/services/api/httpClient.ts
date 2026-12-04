@@ -10,7 +10,7 @@
 //
 // El cliente es un modulo plano y no un hook, porque lo consumen los services
 // de cada feature (features/*/services/*.ts), que no son componentes.
-import { notifySessionExpired } from "./session";
+import { notifySessionExpired, sessionEndFromBody } from "./session";
 
 // Relativa (/api/v1): mismo origen. El valor por defecto es el mismo que el
 // de .env.example, para que un clon sin .env (p. ej. al correr los tests)
@@ -42,6 +42,9 @@ export class ApiError extends Error {
 export interface RequestOptions {
   params?: Record<string, unknown>;
   signal?: AbortSignal;
+  /** Que el request termine aunque se cierre la pagina (fetch `keepalive`).
+   *  Para avisos chicos que no pueden perderse al cerrar la pestana. */
+  keepalive?: boolean;
 }
 
 function buildUrl(path: string, params?: Record<string, unknown>): string {
@@ -93,16 +96,30 @@ async function send(
     // de que la cookie viaje.
     credentials: "same-origin",
     signal: options?.signal,
+    keepalive: options?.keepalive,
   });
 
   if (response.status === SESSION_EXPIRED_STATUS) {
-    // Se avisa Y se rechaza: la UI vuelve al login, y el llamador no queda
-    // esperando datos que no van a llegar.
-    notifySessionExpired();
-    throw new ApiError(response.status, await parseBody(response), "Sesion inexistente o vencida");
+    // Se avisa Y se rechaza: la UI vuelve al login (o hace el cierre por
+    // inactividad, segun `code`), y el llamador no queda esperando datos que
+    // no van a llegar.
+    const parsed = await parseSessionBody(response);
+    notifySessionExpired(sessionEndFromBody(parsed));
+    throw new ApiError(response.status, parsed, "Sesion inexistente o vencida");
   }
   return response;
 }
+
+/** Cuerpo del 418. Si no se puede leer (p. ej. se aborto el request), igual
+ *  hay que avisar: la sesion no existe aunque no se sepa por que. */
+async function parseSessionBody(response: Response): Promise<unknown> {
+  try {
+    return await parseBody(response);
+  } catch {
+    return undefined;
+  }
+}
+
 
 async function request<T>(
   method: "GET" | "POST",

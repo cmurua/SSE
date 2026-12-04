@@ -9,9 +9,10 @@
 //
 // La sesion viaja sola: el navegador manda la cookie en el handshake porque
 // el WebSocket es del mismo origen que la pagina. Si no hay sesion, el
-// servidor cierra con 1008.
+// servidor cierra con 1008; con el motivo `session_idle` si vencio por
+// inactividad (el unico motivo de cierre que se lee).
 import { API_BASE_URL } from "@/services/api/httpClient";
-import { notifySessionExpired } from "@/services/api/session";
+import { notifySessionExpired, sessionEndFromCode } from "@/services/api/session";
 import { WS_CLOSE_CODES, WS_TOPIC_PATHS, type WsTopic } from "./topics";
 
 /** Base de los endpoints WS: el mismo origen que la pagina, con ws o wss
@@ -124,7 +125,7 @@ export function createWsClient(topic: WsTopic, options: WsClientOptions): WsClie
     clearConnectTimer();
     socket = null;
     ws.close();
-    handleClose(ABNORMAL_CLOSURE);
+    handleClose(ABNORMAL_CLOSURE, "");
   }
 
   function open(): void {
@@ -167,17 +168,19 @@ export function createWsClient(topic: WsTopic, options: WsClientOptions): WsClie
       if (socket !== ws) return;
       clearConnectTimer();
       socket = null;
-      handleClose(close.code);
+      handleClose(close.code, close.reason);
     };
   }
 
-  function handleClose(code: number): void {
+  function handleClose(code: number, reason: string): void {
     switch (code) {
       case WS_CLOSE_CODES.POLICY_VIOLATION:
         // Sin sesion, vencida o cerrada (logout, Single Logout): es el 418 de
-        // REST. Reconectar sin pasar por CAS va a dar lo mismo.
+        // REST. Reconectar sin pasar por CAS va a dar lo mismo. El motivo
+        // `session_idle` distingue el cierre por inactividad, como el `code`
+        // del 418.
         setStatus("closed");
-        notifySessionExpired();
+        notifySessionExpired(sessionEndFromCode(reason));
         return;
       case WS_CLOSE_CODES.REACTOR_NOT_OPERATING:
         // Solo realtime.samples. Reintentar en loop no cambia nada: quien usa

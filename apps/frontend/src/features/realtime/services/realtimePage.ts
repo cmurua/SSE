@@ -4,6 +4,7 @@
 import type { ExportWindow } from "@/features/operation-viewer/services/exportFileName";
 import { parseTimestamp } from "@/features/operation-viewer/services/samples";
 import type { ReactorView } from "@/store/reactorStateStore";
+import type { DataFreshness } from "./dataFreshness";
 
 export type RealtimeScreen = "available" | "unavailable" | "unknown" | "loading";
 
@@ -55,4 +56,21 @@ export function liveExportWindow(
   if (!Number.isFinite(started)) return null;
   const end = Math.max(0, (lastSampleAt - started) / 1000);
   return { start: Math.max(0, end - windowMs / 1000), end };
+}
+
+/** Mirar Tiempo Real cuenta como actividad del usuario (ADR 0007, D1) solo
+ *  con todo esto a la vez: la pestana visible (alguien la puede estar
+ *  mirando), una operacion en curso (pantalla `available`) y muestras
+ *  llegando (frescura `live`). Con la operacion terminada o sin datos no hay
+ *  nada en vivo que mirar. */
+export function countsAsLiveViewing({
+  visibility,
+  screen,
+  freshness,
+}: {
+  visibility: DocumentVisibilityState;
+  screen: RealtimeScreen;
+  freshness: DataFreshness;
+}): boolean {
+  return visibility === "visible" && screen === "available" && freshness === "live";
 }

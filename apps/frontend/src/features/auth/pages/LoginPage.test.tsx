@@ -31,6 +31,7 @@ const ANONYMOUS: AuthContextValue = {
   error: null,
   login: vi.fn(),
   logout: vi.fn(),
+  idle: { warning: false, closesAt: null, stayConnected: vi.fn() },
 };
 
 function renderAt(url: string, auth: Partial<AuthContextValue> = {}) {
@@ -126,6 +127,23 @@ describe("LoginPage", () => {
   it("sin ?error= o con uno desconocido no muestra aviso", () => {
     expect(alertText(renderAt("/login"))).toBeNull();
     expect(alertText(renderAt("/login?error=otro"))).toBeNull();
+  });
+
+  it.each([
+    ["es", "Su sesión se cerró por inactividad."],
+    ["en", "Your session was closed due to inactivity."],
+    ["pt", "Sua sessão foi encerrada por inatividade."],
+  ])("con ?reason=idle muestra el cierre por inactividad (%s)", async (lng, message) => {
+    await i18n.changeLanguage(lng);
+    const html = renderAt("/login?reason=idle");
+
+    expect(alertText(html)).toBe(message);
+    // Vuelve al inicio, como despues de cualquier logout.
+    expect(submit(html)?.href).toBe(authApi.loginUrl("/"));
+  });
+
+  it("con ?reason= desconocido no muestra aviso", () => {
+    expect(alertText(renderAt("/login?reason=otro"))).toBeNull();
   });
 
   it("si no se pudo verificar la sesion, lo avisa", () => {

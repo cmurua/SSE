@@ -1,11 +1,12 @@
 // Lectura de los parametros de /login: `to` (adonde volver despues de
-// ingresar) y `error` (por que se volvio al login). Sin React, para probarla
-// sin montar la pantalla.
+// ingresar), `error` (por que se volvio al login) y `reason` (por que se
+// cerro la sesion). Sin React, para probarla sin montar la pantalla.
 //
-// Los ponen el backend al volver de CAS (/login?error=cas_rejected),
-// AuthProvider al vencer la sesion (/login?error=session_expired&to=...) y
-// ProtectedRoute al entrar sin sesion a una ruta privada (/login?to=...),
-// pero cualquiera puede armar un link a /login con lo que quiera.
+// Los ponen el backend al volver de CAS (/login?error=cas_rejected), CAS al
+// volver del logout por inactividad (/login?reason=idle), AuthProvider al
+// vencer la sesion (/login?error=session_expired&to=...) y ProtectedRoute al
+// entrar sin sesion a una ruta privada (/login?to=...), pero cualquiera puede
+// armar un link a /login con lo que quiera.
 
 export const DEFAULT_RETURN_PATH = "/";
 
@@ -52,4 +53,15 @@ export type LoginError = (typeof LOGIN_ERRORS)[number];
 /** El motivo de `?error=`, o null si no hay o no es uno conocido. */
 export function toLoginError(value: string | null | undefined): LoginError | null {
   return LOGIN_ERRORS.find((error) => error === value) ?? null;
+}
+
+/** Motivos del cierre de sesion con mensaje propio. `idle`: el cierre por
+ *  inactividad (ADR 0007); lo pone el backend en la vuelta del logout de
+ *  CAS, o AuthProvider si el logout lo hizo otra pestana. */
+export const LOGIN_REASONS = ["idle"] as const;
+export type LoginReason = (typeof LOGIN_REASONS)[number];
+
+/** El motivo de `?reason=`, o null si no hay o no es uno conocido. */
+export function toLoginReason(value: string | null | undefined): LoginReason | null {
+  return LOGIN_REASONS.find((reason) => reason === value) ?? null;
 }

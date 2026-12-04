@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
 import { LANGUAGES } from "@/i18n/languages";
+import type { DataFreshness } from "../services/dataFreshness";
 import {
+  countsAsLiveViewing,
   liveExportWindow,
   operationStartedAt,
   realtimeScreen,
   streamOperationId,
+  type RealtimeScreen,
 } from "../services/realtimePage";
 
 describe("realtimeScreen", () => {
@@ -111,4 +114,34 @@ describe("liveExportWindow (nombre del PNG en vivo)", () => {
     expect(liveExportWindow(STARTED, null, 300_000)).toBeNull();
     expect(liveExportWindow("no es una fecha", at(60), 300_000)).toBeNull();
   });
+});
+
+describe("countsAsLiveViewing (actividad por visualizacion en vivo, D1)", () => {
+  it("cuenta con la pestana visible, la operacion en curso y muestras llegando", () => {
+    expect(countsAsLiveViewing({ visibility: "visible", screen: "available", freshness: "live" })).toBe(
+      true,
+    );
+  });
+
+  it("con la pestana oculta no cuenta: nadie la esta mirando", () => {
+    expect(countsAsLiveViewing({ visibility: "hidden", screen: "available", freshness: "live" })).toBe(
+      false,
+    );
+  });
+
+  it.each<RealtimeScreen>(["unavailable", "unknown", "loading"])(
+    "sin operacion en curso (pantalla %s) no cuenta",
+    (screen) => {
+      expect(countsAsLiveViewing({ visibility: "visible", screen, freshness: "live" })).toBe(false);
+    },
+  );
+
+  it.each<DataFreshness>(["connecting", "idle", "waiting", "stale"])(
+    "sin muestras llegando (%s) no cuenta",
+    (freshness) => {
+      expect(countsAsLiveViewing({ visibility: "visible", screen: "available", freshness })).toBe(
+        false,
+      );
+    },
+  );
 });

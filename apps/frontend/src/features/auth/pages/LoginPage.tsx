@@ -4,7 +4,8 @@
 //
 // No hay pagina de callback: CAS vuelve a /api/v1/auth/validate, que atiende
 // el backend, y el backend redirige a `?to=` o, si fallo, de vuelta aca con
-// `?error=` (ver docs/decisions/0003-autenticacion-con-cas.md).
+// `?error=` (ver docs/decisions/0003-autenticacion-con-cas.md). Despues de un
+// cierre por inactividad se vuelve con `?reason=idle` (ADR 0007).
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useSearchParams } from "react-router-dom";
@@ -12,7 +13,7 @@ import { IAlert, IHexagon } from "@/components/icons";
 import { LanguageSelector } from "@/components/ui/LanguageSelector";
 import { useAuth } from "../hooks/useAuth";
 import { authApi } from "../services/authApi";
-import { safeReturnPath, toLoginError } from "../services/loginParams";
+import { safeReturnPath, toLoginError, toLoginReason } from "../services/loginParams";
 
 // Patron de plano del prototipo: dos puntos y una cuadricula de 40 px.
 const BLUEPRINT_BACKGROUND = [
@@ -36,13 +37,16 @@ export function LoginPage() {
   if (status === "authenticated") return <Navigate to={returnTo} replace />;
 
   const loginError = toLoginError(params.get("error"));
-  // El motivo de la URL primero: explica por que se volvio al login. Si no
-  // hay, el de AuthProvider (no se pudo preguntar por la sesion).
+  const loginReason = toLoginReason(params.get("reason"));
+  // Los motivos de la URL primero: explican por que se volvio al login. Si
+  // no hay, el de AuthProvider (no se pudo preguntar por la sesion).
   const message = loginError
     ? t(`login.errors.${loginError}`)
-    : error
-      ? t("sessionCheckFailed")
-      : null;
+    : loginReason
+      ? t(`login.reasons.${loginReason}`)
+      : error
+        ? t("sessionCheckFailed")
+        : null;
 
   // Es un link con la URL real (se ve al pasar el mouse y no depende del
   // clic), pero navega con login(): marca la pagina como saliendo, igual que

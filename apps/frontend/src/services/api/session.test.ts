@@ -38,6 +38,31 @@ describe("session", () => {
     session.notifySessionExpired();
 
     expect(handler).toHaveBeenCalledOnce();
+    expect(handler).toHaveBeenCalledWith("expired");
+  });
+
+  it("le pasa al handler como termino la sesion; gana el primer aviso", async () => {
+    const session = await load();
+    const handler = vi.fn();
+    session.setOnSessionExpired(handler);
+
+    // Un 1008 session_idle y, casi a la vez, el aviso de otra pestana.
+    session.notifySessionExpired("idle");
+    session.notifySessionExpired("idle_elsewhere");
+
+    expect(handler.mock.calls).toEqual([["idle"]]);
+  });
+
+  it.each([
+    ["session_idle", "idle"],
+    ["session_required", "expired"],
+    ["Sesión inexistente o vencida", "expired"],
+    ["", "expired"],
+    [undefined, "expired"],
+  ])("el code o motivo %j es %s", async (code, end) => {
+    const session = await load();
+
+    expect(session.sessionEndFromCode(code)).toBe(end);
   });
 
   it("despues de salir de la pagina ignora los avisos (p. ej. el 1008 del logout)", async () => {

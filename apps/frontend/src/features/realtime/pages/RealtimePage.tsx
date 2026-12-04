@@ -11,7 +11,11 @@
 //
 // Exportar PNG (tarea 5.8): la imagen del grafico en vivo tal como se ve, con
 // la ventana medida desde el inicio de la operacion.
-import { useMemo, useRef, useState, type ReactNode } from "react";
+//
+// Mirar el grafico en vivo cuenta como actividad del usuario (ADR 0007, D1):
+// con cada muestra que llega, si la pestana esta visible, la pantalla avisa
+// markActivity() y la sesion no se cierra por inactividad.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { ChartRenderer } from "@/components/charts/ChartRenderer";
@@ -34,12 +38,15 @@ import {
   type InstantValue,
 } from "@/features/operation-viewer/services/instantValues";
 import { DEFAULT_SELECTION } from "@/features/operation-viewer/services/variableSelection";
+import { markActivity } from "@/features/auth/services/activity";
 import { LiveOperationStrip } from "../components/LiveOperationStrip";
 import { useLatencyProbe } from "../hooks/useLatencyProbe";
 import { useReactorState } from "../hooks/useReactorState";
 import { useRealtimeSocket, type RealtimeSnapshot } from "../hooks/useRealtimeSocket";
+import { dataFreshness } from "../services/dataFreshness";
 import { REALTIME_WINDOW_MS } from "../services/realtimeBuffer";
 import {
+  countsAsLiveViewing,
   liveExportWindow,
   operationStartedAt,
   realtimeScreen,
@@ -61,6 +68,25 @@ export function RealtimePage() {
     operationId: streamOperationId(state),
     variables: selection,
   });
+  // Con el panel del nucleo llegan muestras aunque no haya nada elegido.
+  const hasSelection = selection.length > 0 || realtime.always.length > 0;
+
+  // D1: se mira con cada muestra que llega (`receivedAt`). Sin muestras no
+  // corre, y no cuenta: es lo que se busca.
+  const { connection: liveConnection, receivedAt } = realtime;
+  useEffect(() => {
+    const live = countsAsLiveViewing({
+      visibility: document.visibilityState,
+      screen,
+      freshness: dataFreshness({
+        connection: liveConnection,
+        hasSelection,
+        receivedAt,
+        now: Date.now(),
+      }),
+    });
+    if (live) markActivity();
+  }, [screen, liveConnection, hasSelection, receivedAt]);
 
   return (
     <div className="space-y-5">
@@ -72,6 +98,7 @@ export function RealtimePage() {
           preferredMode={preferredMode}
           onModeChange={setPreferredMode}
           realtime={realtime}
+          hasSelection={hasSelection}
           // La operacion la informa el servidor del stream; mientras no
           // llegue, la de reactor.state.
           operationId={realtime.operationId ?? state?.operation_id ?? null}
@@ -93,6 +120,7 @@ function RealtimeAvailable({
   preferredMode,
   onModeChange,
   realtime,
+  hasSelection,
   operationId,
   startedAt,
 }: {
@@ -101,6 +129,7 @@ function RealtimeAvailable({
   preferredMode: ChartMode;
   onModeChange: (mode: ChartMode) => void;
   realtime: RealtimeSnapshot;
+  hasSelection: boolean;
   operationId: string | null;
   startedAt: string | null;
 }) {
@@ -183,8 +212,7 @@ function RealtimeAvailable({
           operationId={operationId}
           startedAt={startedAt}
           connection={realtime.connection}
-          // Con el panel del nucleo llegan muestras aunque no haya nada elegido.
-          hasSelection={selection.length > 0 || realtime.always.length > 0}
+          hasSelection={hasSelection}
           lastSampleAt={realtime.lastSampleAt}
           receivedAt={realtime.receivedAt}
         />

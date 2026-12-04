@@ -17,7 +17,7 @@ export class FakeWebSocket {
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onerror: (() => void) | null = null;
-  onclose: ((event: { code: number }) => void) | null = null;
+  onclose: ((event: { code: number; reason: string }) => void) | null = null;
   sent: string[] = [];
   closedByClientWith: number | null = null;
 
@@ -47,7 +47,7 @@ export class FakeWebSocket {
     this.onerror?.();
   }
 
-  serverClose(code: number): void {
-    this.onclose?.({ code });
+  serverClose(code: number, reason = ""): void {
+    this.onclose?.({ code, reason });
   }
 }
