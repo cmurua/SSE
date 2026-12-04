@@ -208,6 +208,12 @@ Tests del mock: `docker compose run --rm --no-deps cas-mock pytest`.
   `http://cas-mock:8081` a vacia (se usa `CAS_URL`).
 - **Empezar de cero** (borra los datos de Postgres): `docker compose down -v`.
 
+En Linux, `scripts/dev/up.sh` hace todo el arranque de una vez: completa los
+`.env` con las variables nuevas de los `.env.example`, reconstruye las
+imagenes solo si cambiaron sus dependencias, renueva el `node_modules` del
+frontend si hace falta, aplica las migraciones e imprime las URL
+(`--help` para las opciones).
+
 En Windows, `scripts/dev/up.ps1`, `down.ps1` y `logs.ps1` envuelven estos
 comandos.
 
