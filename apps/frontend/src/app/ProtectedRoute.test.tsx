@@ -21,6 +21,7 @@ const ANONYMOUS: AuthContextValue = {
   error: null,
   login: vi.fn(),
   logout: vi.fn(),
+  idle: { warning: false, closesAt: null, stayConnected: vi.fn() },
 };
 
 function renderAt(url: string, auth: Partial<AuthContextValue> = {}) {

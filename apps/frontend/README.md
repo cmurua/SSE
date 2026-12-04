@@ -41,7 +41,66 @@ tokens: la sesion es una cookie httpOnly del backend (ADR 0003).
 - Un 418 de REST (`src/services/api/httpClient.ts`) o un cierre 1008 del
   WebSocket (`src/services/websocket/wsClient.ts`) dicen que la sesion se
   cerro (logout en otra pestana, Single Logout, vencimiento): la pagina va a
-  `/login?error=session_expired&to=<ruta actual>`.
+  `/login?error=session_expired&to=<ruta actual>`. Salvo que haya vencido por
+  inactividad (ver abajo).
+
+### Cierre por inactividad
+
+La sesion se cierra tras `SESSION_IDLE_MINUTES` sin actividad (5 por
+defecto), con un aviso 60 s antes. La politica esta en el ADR 0007
+(`docs/decisions/0007-inactividad-de-sesion.md`). El que garantiza el limite
+es el backend; el navegador lo hace visible, avisa antes y le cuenta la
+actividad.
+
+- **El detector** es `src/features/auth/hooks/useIdleTimer.ts`. Lo usa
+  `AuthProvider`, solo con sesion, con el tiempo que da `GET /auth/me`
+  (`idle_timeout_seconds`). Cuenta con la hora real (`Date.now()`) y vuelve
+  a mirarla en `visibilitychange`: el navegador frena los timers de las
+  pestanas ocultas, y una pestana que vuelve despues del limite cierra en el
+  acto.
+- **Que cuenta como actividad**: `pointerdown`, `pointermove`, `keydown`,
+  `wheel`, `scroll` y `touchstart`, y mirar Tiempo Real en vivo (D1). Esto
+  ultimo lo avisa la pantalla con `markActivity()`
+  (`src/features/auth/services/activity.ts`) con cada muestra que llega, si
+  la pestana esta visible y la operacion en curso. Con el aviso activo solo
+  cuenta "Seguir conectado" (`idle.stayConnected()` del contexto de sesion).
+- **Avisos al servidor**: solo `POST /auth/activity` extiende la sesion; las
+  demas requests no. Se manda como mucho una vez por minuto, con los dos
+  bordes de la ventana: la primera actividad tras un minuto sin envios va en
+  el momento, y si hubo actividad durante la ventana, se manda otra vez al
+  cumplirse. "Seguir conectado" manda en el momento. Si se cierra o recarga
+  la pestana con actividad sin avisar, se avisa en ese momento (`pagehide`,
+  con `fetch` `keepalive`).
+- **Varias pestanas**: se sincronizan por `BroadcastChannel("sse-session")`
+  con tres mensajes: `activity` (reinicia la cuenta en todas y comparte la
+  ventana de envios), `warning` (el aviso aparece en todas a la vez) y
+  `closed` (la pestana que cierra lo avisa y las demas van directo a
+  `/login?reason=idle`).
+- **El cierre** es `logout("idle")`: el mismo logout de siempre, con
+  `?reason=idle`. Cierra tambien la sesion de CAS, que vuelve a
+  `/login?reason=idle`, y la pantalla de login muestra "Su sesion se cerro
+  por inactividad".
+
+En que se distingue del vencimiento comun: si el backend ya dio la sesion por
+inactiva (p. ej. al volver de una suspension de la PC), responde 418 con
+`code = "session_idle"` o cierra el WebSocket con 1008 y motivo
+`session_idle`. `notifySessionExpired()` (`src/services/api/session.ts`) lo
+distingue y se hace el mismo `logout("idle")`: la sesion del SSE ya no
+existe, pero la de CAS si, y hay que cerrarla. Cualquier otro 418 o 1008 es
+el vencimiento comun, que vuelve al login sin pasar por CAS. Dos casos se
+tratan igual que la inactividad:
+
+- **Al cargar la pagina**, `GET /auth/me` responde 418 `session_idle` (p. ej.
+  al volver a abrir el navegador pasado el limite). No se muestra el login:
+  "Ingresar" entraria sin contrasena, porque CAS sigue abierto.
+- **Un vencimiento comun con la cuenta local ya cumplida.** Solo el primero
+  que detecta la sesion inactiva recibe `session_idle`: el backend la borra,
+  y lo que llega despues es `session_required`. Al volver de una suspension,
+  el `session_idle` se lo pudo haber llevado el WebSocket mientras la PC
+  dormia.
+
+Para probar el aviso sin esperar 5 minutos, `SESSION_IDLE_MINUTES=2` en
+`apps/backend/.env` (es el minimo).
 
 ## Tests
 

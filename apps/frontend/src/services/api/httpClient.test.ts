@@ -7,7 +7,11 @@ import { API_BASE_URL, ApiError, httpClient } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
 import { notifySessionExpired } from "./session";
 
-vi.mock("./session", () => ({ notifySessionExpired: vi.fn() }));
+// Parcial: sessionEndFromCode() es la real, para ver que se lee el `code`.
+vi.mock("./session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./session")>()),
+  notifySessionExpired: vi.fn(),
+}));
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -62,6 +66,18 @@ describe("httpClient", () => {
     expect(JSON.parse(initOf(0).body as string)).toEqual({ format: "csv" });
   });
 
+  it("con keepalive, el request sobrevive al cierre de la pagina; sin el, no", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await httpClient.post(ENDPOINTS.auth.activity, undefined, { keepalive: true });
+    await httpClient.get("/reactor-state");
+
+    expect(fetchMock.mock.calls[0][0]).toBe(`${API_BASE_URL}/auth/activity`);
+    expect(initOf(0)).toMatchObject({ method: "POST", keepalive: true });
+    expect(headersOf(0)["X-Client-Ajax"]).toBe("1");
+    expect(initOf(1).keepalive).toBeUndefined();
+  });
+
   it("arma la query string salteando los filtros vacios", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse([]));
 
@@ -82,8 +98,38 @@ describe("httpClient", () => {
     await expect(result).rejects.toBeInstanceOf(ApiError);
     await expect(result).rejects.toMatchObject({ status: 418 });
     expect(notifySessionExpired).toHaveBeenCalledOnce();
+    expect(notifySessionExpired).toHaveBeenCalledWith("expired");
     // Sin reintentos: no hay nada que renovar.
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("un 418 con code session_idle avisa el cierre por inactividad", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ detail: "Sesión cerrada por inactividad", code: "session_idle" }, 418),
+    );
+
+    await expect(httpClient.post("/auth/activity", undefined)).rejects.toMatchObject({
+      status: 418,
+      body: { code: "session_idle" },
+    });
+    expect(notifySessionExpired).toHaveBeenCalledOnce();
+    expect(notifySessionExpired).toHaveBeenCalledWith("idle");
+  });
+
+  it("un 418 con code session_required es el vencimiento comun", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ detail: "Sesión inexistente o vencida", code: "session_required" }, 418),
+    );
+
+    await expect(httpClient.get("/reactor-state")).rejects.toMatchObject({ status: 418 });
+    expect(notifySessionExpired).toHaveBeenCalledWith("expired");
+  });
+
+  it("decide por code y no por detail", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ detail: "session_idle" }, 418));
+
+    await expect(httpClient.get("/reactor-state")).rejects.toMatchObject({ status: 418 });
+    expect(notifySessionExpired).toHaveBeenCalledWith("expired");
   });
 
   it("un 418 sin cuerpo JSON tambien avisa", async () => {
@@ -94,6 +140,7 @@ describe("httpClient", () => {
       body: "I'm a teapot",
     });
     expect(notifySessionExpired).toHaveBeenCalledOnce();
+    expect(notifySessionExpired).toHaveBeenCalledWith("expired");
   });
 
   it("un error de red se propaga sin avisar nada de la sesion", async () => {

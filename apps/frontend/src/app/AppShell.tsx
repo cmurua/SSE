@@ -66,10 +66,12 @@ export function AppShell() {
               <IHelp size={18} />
             </Link>
             {/* Navega al /logout del backend, que cierra la sesion del SSE y
-                sigue al /logout de CAS, que vuelve a /login. */}
+                sigue al /logout de CAS, que vuelve a /login. Sin argumentos:
+                logout() recibe el motivo, y no tiene que llegarle el evento
+                del click. */}
             <button
               type="button"
-              onClick={logout}
+              onClick={() => logout()}
               aria-label={t("nav.logout")}
               className="flex items-center gap-1.5 text-[13px] text-white/85 hover:text-white whitespace-nowrap"
             >

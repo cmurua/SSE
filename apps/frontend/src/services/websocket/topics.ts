@@ -26,7 +26,7 @@ export const WS_EVENT_TYPES = {
 // Debe reflejar app/websocket/events.py::WSCloseCode. Que hacer ante cada
 // uno: docs/architecture/websocket-protocol.md.
 export const WS_CLOSE_CODES = {
-  POLICY_VIOLATION: 1008, // sin sesion, vencida o cerrada (logout, Single Logout): volver al login
+  POLICY_VIOLATION: 1008, // sin sesion, vencida o cerrada (logout, Single Logout): volver al login; con motivo session_idle, cierre por inactividad
   TRY_AGAIN_LATER: 1013, // cliente lento: reconectar con backoff
   REACTOR_NOT_OPERATING: 4409, // realtime.samples: esperar sermo=true en reactor.state
 } as const;

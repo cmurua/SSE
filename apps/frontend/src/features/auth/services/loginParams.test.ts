@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOGIN_ERRORS, safeReturnPath, toLoginError } from "./loginParams";
+import { LOGIN_ERRORS, safeReturnPath, toLoginError, toLoginReason } from "./loginParams";
 
 describe("safeReturnPath", () => {
   it.each([
@@ -50,5 +50,15 @@ describe("toLoginError", () => {
 
   it.each([null, undefined, "", "otro", "CAS_REJECTED", "toString"])("ignora %j", (value) => {
     expect(toLoginError(value)).toBeNull();
+  });
+});
+
+describe("toLoginReason", () => {
+  it("reconoce el cierre por inactividad", () => {
+    expect(toLoginReason("idle")).toBe("idle");
+  });
+
+  it.each([null, undefined, "", "otro", "IDLE", "toString"])("ignora %j", (value) => {
+    expect(toLoginReason(value)).toBeNull();
   });
 });

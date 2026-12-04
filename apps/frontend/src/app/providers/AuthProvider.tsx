@@ -4,7 +4,11 @@
 //
 // Navega con window.location y no con el router: por eso puede quedar fuera
 // de BrowserRouter (App.tsx). La logica esta en authSession.ts.
+//
+// Con sesion, cuenta la inactividad (useIdleTimer, ADR 0007): al cumplirse
+// el tiempo hace logout("idle"), que cierra tambien la sesion de CAS.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useIdleTimer, WARN_BEFORE_MS } from "@/features/auth/hooks/useIdleTimer";
 import { AuthContext, type AuthContextValue } from "./authContext";
 import {
   LOADING,
@@ -30,14 +34,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => watchSessionExpiry(state.status), [state.status]);
 
+  // Solo con sesion: sin ella, idleTimeoutMs es null y no cuenta nada.
+  const idle = useIdleTimer(state.idleTimeoutMs, WARN_BEFORE_MS);
+
   useEffect(() => {
     window.addEventListener("pageshow", reloadIfRestored);
     return () => window.removeEventListener("pageshow", reloadIfRestored);
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status: state.status, user: state.user, error: state.error, login, logout }),
-    [state],
+    () => ({ status: state.status, user: state.user, error: state.error, login, logout, idle }),
+    [state, idle],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

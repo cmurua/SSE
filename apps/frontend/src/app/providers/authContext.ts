@@ -1,7 +1,8 @@
 // Contexto de sesion y su hook. Aparte de AuthProvider para que el .tsx solo
 // exporte componentes (Fast Refresh de Vite).
 import { createContext, useContext } from "react";
-import type { AuthUser } from "@/features/auth/types";
+import type { IdleTimerControls } from "@/features/auth/hooks/useIdleTimer";
+import type { AuthUser, LogoutReason } from "@/features/auth/types";
 import type { AuthStatus } from "./authSession";
 
 export interface AuthContextValue {
@@ -11,8 +12,12 @@ export interface AuthContextValue {
   error: Error | null;
   /** Navega al login de CAS; al volver se va a `returnTo` (por defecto `/`). */
   login: (returnTo?: string) => void;
-  /** Navega al logout del backend, que cierra tambien la sesion de CAS. */
-  logout: () => void;
+  /** Navega al logout del backend, que cierra tambien la sesion de CAS. Con
+   *  `"idle"`, el cierre por inactividad (vuelve a `/login?reason=idle`). */
+  logout: (reason?: LogoutReason) => void;
+  /** Cierre por inactividad (useIdleTimer): si el aviso previo esta activo,
+   *  cuando se cierra y "Seguir conectado". Sin sesion, sin aviso. */
+  idle: IdleTimerControls;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

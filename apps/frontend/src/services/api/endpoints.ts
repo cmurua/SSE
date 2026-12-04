@@ -9,6 +9,8 @@ export const ENDPOINTS = {
     login: "/auth/login",
     logout: "/auth/logout",
     me: "/auth/me",
+    // Lo unico que extiende la sesion (ADR 0007): ver useIdleTimer.
+    activity: "/auth/activity",
   },
   reactorState: "/reactor-state",
   reactorVariables: "/reactor-data/variables",
