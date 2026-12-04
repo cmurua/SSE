@@ -11,6 +11,8 @@ El SSE **no** controla ni interviene sobre la operacion del reactor.
 - `apps/frontend` — SPA React + TypeScript.
 - `infra/docker` — Dockerfiles e infraestructura de contenedores.
 - `infra/cas-mock` — CAS simulado para iniciar sesion en local (solo desarrollo).
+- `infra/nginx` — reverse proxy con TLS del despliegue de prueba
+  (`docker-compose.deploy.yml`), con el Autenticador real de la UNC.
 - `docs/` — arquitectura, decisiones (ADR), manual de usuario, contrato API/WS.
 - `scripts/` — scripts de desarrollo y de base de datos.
 
@@ -206,7 +208,8 @@ comandos.
 Backend Python/FastAPI · PostgreSQL · REST + WebSockets · Frontend
 React + TypeScript · Inicio de sesion con el Autenticador de la UNC (CAS)
 y sesion de servidor (ver `docs/decisions/0003-autenticacion-con-cas.md`) ·
-Docker Compose para desarrollo local · Tests unitarios (pytest / vitest).
+Docker Compose para desarrollo local y para el despliegue de prueba detras
+de nginx (ver `infra/nginx/README.md`) · Tests unitarios (pytest / vitest).
 
 Ver `docs/architecture/overview.md` para el detalle de que esta
 **confirmado** vs. **asumido**.
