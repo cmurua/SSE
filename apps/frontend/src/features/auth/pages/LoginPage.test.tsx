@@ -153,12 +153,31 @@ describe("LoginPage", () => {
     });
   });
 
-  it("con sesion, redirige al inicio", () => {
-    const html = renderAt("/login?to=%2Frealtime", {
-      status: "authenticated",
-      user: { id: "1", names: "Ada", lastNames: "Lovelace", fullName: "Ada Lovelace" },
-    });
+  const AUTHENTICATED: Partial<AuthContextValue> = {
+    status: "authenticated",
+    user: { id: "1", names: "Ada", lastNames: "Lovelace", fullName: "Ada Lovelace" },
+  };
 
-    expect(html).toBe('<output data-navigate="/" data-replace="true"></output>');
+  it("con sesion, redirige a la ruta de ?to=", () => {
+    const html = renderAt("/login?to=%2Fhistoricals%2FOP-1%3Fpage%3D2", AUTHENTICATED);
+
+    expect(html).toBe(
+      '<output data-navigate="/historicals/OP-1?page=2" data-replace="true"></output>',
+    );
   });
+
+  it("con sesion y sin ?to=, redirige al inicio", () => {
+    expect(renderAt("/login", AUTHENTICATED)).toBe(
+      '<output data-navigate="/" data-replace="true"></output>',
+    );
+  });
+
+  it.each(["https://sitio.com", "//sitio.com", "/api/v1/auth/logout"])(
+    "con sesion, ignora el ?to= ajeno %j y redirige al inicio",
+    (to) => {
+      const html = renderAt(`/login?${new URLSearchParams({ to })}`, AUTHENTICATED);
+
+      expect(html).toBe('<output data-navigate="/" data-replace="true"></output>');
+    },
+  );
 });

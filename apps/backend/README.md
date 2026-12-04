@@ -16,6 +16,40 @@ esta en git y no se actualiza solo. Desde la tarea 1.4, `CAS_SERVICE_URL` es
 obligatoria y sin ella el backend no arranca; en desarrollo va
 `CAS_SERVICE_URL=http://localhost:5173`.
 
+## Autenticacion con CAS y sesion
+
+El login es con el Autenticador de la UNC (CAS) y la sesion es una cookie
+httpOnly que apunta a una fila de `user_sessions` (ADR 0003). No hay JWT ni
+tokens. En desarrollo, CAS es el mock de `docker compose`
+(`infra/cas-mock`, ver el README de la raiz).
+
+| Variable | Valor en desarrollo | Para que |
+|---|---|---|
+| `CAS_URL` | `http://localhost:8081` | Base de CAS para el navegador (redirecciones a `/login` y `/logout`). Por defecto, `https://autenticar.unc.edu.ar`. |
+| `CAS_INTERNAL_URL` | `http://cas-mock:8081` | Base de CAS para el backend (validacion de tickets). Vacia: se usa `CAS_URL`. Fuera de Docker, vacia. |
+| `CAS_SERVICE_URL` | `http://localhost:5173` | **Obligatoria.** Origen publico del SSE, sin barra final. El service registrado en CAS es `{CAS_SERVICE_URL}/api/v1/auth/validate`, y es el unico `Origin` que aceptan los WebSocket. |
+| `CAS_TIMEOUT_SECONDS` | `5` | Espera maxima al validar un ticket. |
+| `CAS_SLO_ENABLED` | `true` | Atiende el `POST` de Single Logout que manda CAS. |
+| `SESSION_COOKIE_NAME` | `sse_session` | Nombre de la cookie de sesion. |
+| `SESSION_COOKIE_SECURE` | `false` | `true` en todo entorno con HTTPS. Con `true`, el navegador no manda la cookie a `http://localhost`. |
+| `SESSION_IDLE_MINUTES` | `60` | Inactividad maxima (sin requests REST). |
+| `SESSION_MAX_HOURS` | `12` | Vida maxima de una sesion. |
+
+En el navegador el SSE se usa siempre por `http://localhost:5173`, el
+frontend (su proxy de Vite manda `/api` aca). `http://localhost:8000` queda
+para `/docs` y `curl`. Para `curl` hay una sesion de desarrollo que no pasa
+por CAS:
+
+```
+COOKIE=$(docker compose exec -T backend python /scripts/dev/dev_session.py)
+curl -b "sse_session=$COOKIE" http://localhost:8000/api/v1/auth/me
+```
+
+`--user` y `--hours` cambian el `_id` y la duracion. Sin sesion, la API
+responde 418; los `POST` necesitan `X-Client-Ajax: 1` y los WebSocket
+`Origin: <CAS_SERVICE_URL>`. `scripts/perf/realtime_latency.py` abre su
+sesion igual.
+
 ## Detras de nginx
 
 La auditoria (`audit_logs`, RNF03) guarda la IP de quien hace cada request.

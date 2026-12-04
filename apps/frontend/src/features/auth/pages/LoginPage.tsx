@@ -29,9 +29,12 @@ export function LoginPage() {
   const { status, error, login } = useAuth();
   const [params] = useSearchParams();
 
-  if (status === "authenticated") return <Navigate to="/" replace />;
-
   const returnTo = safeReturnPath(params.get("to"));
+  // Con sesion no hay nada que hacer aca: se va adonde se iba a volver
+  // despues de ingresar (p. ej. un link a /login?to=/realtime de otra
+  // pestana que ya ingreso).
+  if (status === "authenticated") return <Navigate to={returnTo} replace />;
+
   const loginError = toLoginError(params.get("error"));
   // El motivo de la URL primero: explica por que se volvio al login. Si no
   // hay, el de AuthProvider (no se pudo preguntar por la sesion).
@@ -99,7 +102,7 @@ export function LoginPage() {
 
           {status === "loading" ? (
             <button type="button" disabled className={SUBMIT_CLASS}>
-              {t("login.checking")}
+              {t("checkingSession")}
             </button>
           ) : (
             <a href={authApi.loginUrl(returnTo)} onClick={onSubmit} className={SUBMIT_CLASS}>

@@ -50,11 +50,19 @@ export function logout(): void {
   leavePage(authApi.logoutUrl());
 }
 
+type RouteLocation = Pick<Location, "pathname" | "search">;
+
+/** Pantalla de login que, despues de ingresar, vuelve a `location`. La usa
+ *  ProtectedRoute al entrar a una ruta privada sin sesion. */
+export function loginPageUrl(location: RouteLocation, error?: "session_expired"): string {
+  const to = `${location.pathname}${location.search}`;
+  return `/login?${new URLSearchParams(error ? { error, to } : { to })}`;
+}
+
 /** Pantalla de login con el aviso "Se cerro la sesion" y la ruta a la que
  *  volver despues de ingresar. */
-export function sessionExpiredUrl(location: Pick<Location, "pathname" | "search">): string {
-  const to = `${location.pathname}${location.search}`;
-  return `/login?${new URLSearchParams({ error: "session_expired", to })}`;
+export function sessionExpiredUrl(location: RouteLocation): string {
+  return loginPageUrl(location, "session_expired");
 }
 
 /** Equivalente al dialogo "Se cerro la sesion" de `front-admin`: lleva al
