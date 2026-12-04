@@ -20,7 +20,11 @@ from app.api.v1.router import api_router
 from app.composition import build_reactor_runtime
 from app.config.logging import configure_logging
 from app.config.settings import get_settings
-from app.core.exceptions import websocket_exception_handler
+from app.core.exceptions import (
+    SessionRequiredError,
+    session_required_handler,
+    websocket_exception_handler,
+)
 from app.db.session import get_db
 from app.domains.auth.cas import TICKET_QUERY_PARAM
 from app.domains.reactor_state.router import publish_state_changed
@@ -126,6 +130,10 @@ app.add_middleware(RequireAjaxHeader)
 # rechazado (p. ej. por falta de sesion) le entregue su codigo de cierre al
 # cliente en vez de un 403 opaco. Ver core/exceptions.py.
 app.add_exception_handler(WebSocketException, websocket_exception_handler)
+
+# Sin sesion valida: 418 con el `code` que lee el SPA (`session_required` o
+# `session_idle`). Lo lanza get_current_user(); ver core/exceptions.py.
+app.add_exception_handler(SessionRequiredError, session_required_handler)
 
 app.include_router(api_router, prefix=API_PREFIX)
 

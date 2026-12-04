@@ -1,6 +1,6 @@
 # Proteccion de endpoints REST con la sesion de servidor. Se prueba contra
 # GET /auth/me y no contra la funcion suelta, porque parte del contrato es de
-# HTTP: el 418, su detalle y que el id de la sesion no salga en la respuesta.
+# HTTP: el 418, su cuerpo y que el id de la sesion no salga en la respuesta.
 #
 # La sesion la resuelve StubAuthService (tests/sessions.py), sin base: lo que
 # se prueba aca es la dependency. El servicio real, con sus vencimientos, se
@@ -31,6 +31,7 @@ def test_con_sesion_devuelve_el_usuario_sin_el_id_de_sesion(client: TestClient):
         "names": None,
         "last_names": None,
         "full_name": "5f1a2b3c",
+        "idle_timeout_seconds": get_settings().session_idle_minutes * 60,
     }
 
 
@@ -40,7 +41,10 @@ def test_sin_cookie_devuelve_418(client: TestClient):
     # 418 y no 401: convencion de connect-cas2, que el SPA trata como "Se
     # cerro la sesion".
     assert response.status_code == 418
-    assert response.json() == {"detail": "Sesión inexistente o vencida"}
+    assert response.json() == {
+        "detail": "Sesión inexistente o vencida",
+        "code": "session_required",
+    }
 
 
 def test_con_una_cookie_que_no_es_una_sesion_devuelve_418(client: TestClient):
@@ -49,7 +53,10 @@ def test_con_una_cookie_que_no_es_una_sesion_devuelve_418(client: TestClient):
     response = client.get(ME, headers={"Cookie": f"{cookie_name}=inventada"})
 
     assert response.status_code == 418
-    assert response.json() == {"detail": "Sesión inexistente o vencida"}
+    assert response.json() == {
+        "detail": "Sesión inexistente o vencida",
+        "code": "session_required",
+    }
 
 
 def test_con_la_cookie_vacia_devuelve_418(client: TestClient):
@@ -71,5 +78,7 @@ def test_me_aparece_protegido_en_el_openapi(client: TestClient):
 def test_el_id_de_sesion_no_aparece_en_el_openapi(client: TestClient):
     schema = client.get("/openapi.json").json()
 
-    properties = schema["components"]["schemas"]["AuthenticatedUser"]["properties"]
-    assert set(properties) == {"id", "names", "last_names", "full_name"}
+    properties = schema["components"]["schemas"]["Me"]["properties"]
+    assert set(properties) == {
+        "id", "names", "last_names", "full_name", "idle_timeout_seconds",
+    }

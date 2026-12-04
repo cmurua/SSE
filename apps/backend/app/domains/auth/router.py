@@ -1,4 +1,5 @@
-# Endpoints: GET /login, GET /validate, POST /validate, GET /me y GET /logout.
+# Endpoints: GET /login, GET /validate, POST /validate, GET /me,
+# POST /activity y GET /logout.
 # El inicio de sesion es con CAS de la UNC, como `librerias/cas-client` (ver
 # docs/decisions/0003-autenticacion-con-cas.md):
 #
@@ -22,22 +23,33 @@
 # El login (exitoso o no), el logout y el Single Logout quedan en
 # `audit_logs` con la IP de get_client_ip(); lo escribe AuthService.
 #
+# Cierre por inactividad (docs/decisions/0007-inactividad-de-sesion.md): solo
+# POST /activity extiende la sesion. Cuando vence, el navegador navega a
+# /logout?reason=idle, que es el logout de siempre (cierra tambien CAS) y
+# vuelve a /login?reason=idle para que el SPA muestre el motivo.
+#
 # No hay roles ni lista de usuarios (ADR 0003): puede entrar toda persona que
 # CAS autentique.
 import logging
 from datetime import UTC, datetime
+from functools import partial
+from typing import Annotated
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.config.settings import Settings
-from app.core.exceptions import CasUnavailableError, SessionRequiredError
+from app.core.exceptions import (
+    CasUnavailableError,
+    SessionIdleError,
+    SessionRequiredError,
+)
 from app.domains.audit.dependencies import ClientIp
 from app.domains.auth.cas import parse_logout_request
 from app.domains.auth.dependencies import AuthServiceDep, CurrentUser, SettingsDep
-from app.domains.auth.schemas import AuthenticatedUser
+from app.domains.auth.schemas import Me
 from app.websocket.sessions import close_session_sockets
 
 logger = logging.getLogger(__name__)
@@ -58,6 +70,15 @@ DEFAULT_RETURN_PATH = "/"
 LOGIN_PATH = "/login"
 LOGIN_REJECTED = "/login?error=cas_rejected"
 LOGIN_UNAVAILABLE = "/login?error=cas_unavailable"
+
+# Unico valor de `reason` que tiene efecto en /logout: el cierre por
+# inactividad. Viaja hasta la pantalla de login del SPA.
+LOGOUT_REASON_IDLE = "idle"
+# /login con una sesion que vencio por inactividad: tiene que cerrar tambien
+# la sesion de CAS (ADR 0007, D2), asi que pasa por el logout. Fijo como la
+# service URL (Settings.cas_validate_url): es el prefijo con el que se monta
+# este router.
+LOGOUT_IDLE_PATH = f"/api/v1/auth/logout?reason={LOGOUT_REASON_IDLE}"
 
 # Campo del formulario del Single Logout (protocolo CAS, apendice C).
 LOGOUT_REQUEST_FIELD = "logoutRequest"
@@ -97,9 +118,16 @@ def cas_login_url(settings: Settings) -> str:
     return f"{settings.cas_url.rstrip('/')}/login?service={service}"
 
 
-def cas_logout_url(settings: Settings) -> str:
-    """/logout de CAS, que despues vuelve a la pantalla de login del SPA."""
-    service = quote(f"{settings.cas_service_url}{LOGIN_PATH}", safe="")
+def cas_logout_url(settings: Settings, *, idle: bool = False) -> str:
+    """/logout de CAS, que despues vuelve a la pantalla de login del SPA.
+
+    Con `idle`, vuelve a `/login?reason=idle`: el SPA muestra que la sesion
+    se cerro por inactividad.
+    """
+    login = f"{settings.cas_service_url}{LOGIN_PATH}"
+    if idle:
+        login = f"{login}?reason={LOGOUT_REASON_IDLE}"
+    service = quote(login, safe="")
     return f"{settings.cas_url.rstrip('/')}/logout?service={service}"
 
 
@@ -114,15 +142,23 @@ def login(
     request: Request,
     service: AuthServiceDep,
     settings: SettingsDep,
+    ip: ClientIp,
     to: str | None = None,
 ) -> RedirectResponse:
-    """Inicia el login: manda al navegador a CAS, o directo a `to` si ya tiene sesion."""
+    """Inicia el login: manda al navegador a CAS, o directo a `to` si ya tiene sesion.
+
+    Si la sesion vencio por inactividad, manda al logout con `reason=idle`:
+    la sesion de CAS sigue abierta, y pasar directo por CAS entraria sin
+    pedir la contrasena.
+    """
     return_to = safe_return_path(to)
 
     raw = request.cookies.get(settings.session_cookie_name)
     if raw:
         try:
-            service.resolve(raw, datetime.now(UTC))
+            service.resolve(raw, datetime.now(UTC), ip)
+        except SessionIdleError:
+            return _redirect(LOGOUT_IDLE_PATH)
         except SessionRequiredError:
             pass
         else:
@@ -199,13 +235,34 @@ async def validate(
 
 
 @router.get("/me")
-def me(user: CurrentUser) -> AuthenticatedUser:
-    """Usuario de la sesion. Sin sesion, 418.
+def me(user: CurrentUser, settings: SettingsDep) -> Me:
+    """Usuario de la sesion y su tiempo de inactividad. Sin sesion, 418.
 
     Al frontend le sirve para saber si hay sesion al cargar, sin tener que
-    adivinarlo con un request de negocio.
+    adivinarlo con un request de negocio, y con que tiempo contar la
+    inactividad (`idle_timeout_seconds`).
     """
-    return user
+    return Me(
+        **user.model_dump(),
+        session_id=user.session_id,
+        idle_timeout_seconds=settings.session_idle_minutes * 60,
+    )
+
+
+@router.post("/activity", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+def activity(user: CurrentUser, service: AuthServiceDep) -> Response:
+    """Actividad del usuario: es lo unico que extiende la sesion (ADR 0007).
+
+    La manda el SPA, como mucho una vez por minuto, cuando la persona
+    interactua con la pagina o mira Tiempo Real en vivo con la pestana
+    visible. Las demas requests no cuentan: el SPA las hace solo.
+
+    Un aviso a menos de 30 s del ultimo que se guardo se descarta y responde
+    204 igual: es un tope contra un cliente en loop, no un error. Si la
+    sesion ya vencio por inactividad, 418 con `code = "session_idle"`.
+    """
+    service.record_activity(user.session_id, datetime.now(UTC))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(
@@ -259,7 +316,17 @@ async def single_logout(
 
 @router.get("/logout", response_class=RedirectResponse, status_code=status.HTTP_302_FOUND)
 async def logout(
-    request: Request, service: AuthServiceDep, settings: SettingsDep, ip: ClientIp
+    request: Request,
+    service: AuthServiceDep,
+    settings: SettingsDep,
+    ip: ClientIp,
+    reason: Annotated[
+        str | None,
+        Query(
+            description="`idle` para el cierre por inactividad: CAS vuelve a "
+            "`/login?reason=idle`. Cualquier otro valor se ignora."
+        ),
+    ] = None,
 ) -> RedirectResponse:
     """Cierra la sesion del SSE y la de CAS. No exige sesion: es idempotente.
 
@@ -267,14 +334,16 @@ async def logout(
     de CAS para que se borre la cookie de CAS. Si solo se cerrara la sesion
     del SSE, el proximo login entraria directo, sin pedir la contrasena.
 
-    Queda en la auditoria (`logout`) aun sin sesion, sin usuario.
+    Queda en la auditoria (`logout`) aun sin sesion, sin usuario. Con
+    `reason=idle`, con `detail = idle`.
     """
+    idle = reason == LOGOUT_REASON_IDLE
     raw = request.cookies.get(settings.session_cookie_name)
-    session_id = await run_in_threadpool(service.logout, raw, ip)
+    session_id = await run_in_threadpool(partial(service.logout, raw, ip, idle=idle))
     if session_id is not None:
         await close_session_sockets(session_id)
 
-    response = _redirect(cas_logout_url(settings))
+    response = _redirect(cas_logout_url(settings, idle=idle))
     # Con los mismos atributos con los que se creo: si no, el navegador la
     # considera otra cookie y la original sigue ahi.
     response.delete_cookie(

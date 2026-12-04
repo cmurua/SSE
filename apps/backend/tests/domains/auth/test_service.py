@@ -9,18 +9,29 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.config.settings import Settings, get_settings
-from app.core.exceptions import CasUnavailableError, SessionRequiredError
+from app.core.exceptions import (
+    CasUnavailableError,
+    SessionIdleError,
+    SessionRequiredError,
+)
 from app.domains.audit.models import AuditLog
 from app.domains.audit.repository import AuditRepository
 from app.domains.audit.service import AuditService
 from app.domains.auth.cas import CasIdentity, FakeTicketValidator
 from app.domains.auth.models import UserSession
 from app.domains.auth.repository import SessionRepository
-from app.domains.auth.service import TOUCH_INTERVAL, AuthService, hash_secret
+from app.domains.auth.service import (
+    ACTIVITY_MIN_INTERVAL,
+    AuthService,
+    SessionDeadline,
+    hash_secret,
+)
 
 T0 = datetime(2026, 12, 2, 18, 0, tzinfo=UTC)
 MAX_HOURS = 12
-IDLE_MINUTES = 60
+IDLE_MINUTES = 5
+IDLE = timedelta(minutes=IDLE_MINUTES)
+IP = "10.0.0.7"
 
 TICKET = "ST-1-abcdef"
 JPEREZ = CasIdentity(
@@ -188,7 +199,7 @@ async def test_el_login_purga_las_sesiones_vencidas(db_session, settings):
 def test_resolve_devuelve_el_usuario_de_la_sesion(db_session, settings):
     add_session(db_session)
 
-    user = make_service(db_session, settings).resolve("cookie-1", T0 + timedelta(minutes=5))
+    user = make_service(db_session, settings).resolve("cookie-1", T0 + timedelta(minutes=1), IP)
 
     assert user.session_id == hash_secret("cookie-1")
     assert user.id == "5f1a2b3c"
@@ -200,14 +211,16 @@ def test_resolve_devuelve_el_usuario_de_la_sesion(db_session, settings):
 def test_sin_nombres_el_nombre_completo_es_el_usuario_de_cas(db_session, settings):
     add_session(db_session, names=None, last_names=None)
 
-    user = make_service(db_session, settings).resolve("cookie-1", T0)
+    user = make_service(db_session, settings).resolve("cookie-1", T0, IP)
 
     assert user.full_name == "jperez"
 
 
 def test_resolve_de_una_cookie_desconocida_falla(db_session, settings):
-    with pytest.raises(SessionRequiredError):
-        make_service(db_session, settings).resolve("no-existe", T0)
+    with pytest.raises(SessionRequiredError) as raised:
+        make_service(db_session, settings).resolve("no-existe", T0, IP)
+
+    assert not isinstance(raised.value, SessionIdleError)
 
 
 def test_vencimiento_absoluto(db_session, settings):
@@ -215,23 +228,38 @@ def test_vencimiento_absoluto(db_session, settings):
     service = make_service(db_session, settings)
     expires_at = T0 + timedelta(hours=MAX_HOURS)
     # Con actividad reciente, para que lo que corte sea solo la vida maxima.
-    SessionRepository(db_session).touch(hash_secret("cookie-1"), expires_at - timedelta(minutes=1))
+    service.record_activity(hash_secret("cookie-1"), expires_at - timedelta(minutes=1))
 
-    service.resolve("cookie-1", expires_at - timedelta(seconds=1))
-    with pytest.raises(SessionRequiredError):
-        service.resolve("cookie-1", expires_at)
+    service.resolve("cookie-1", expires_at - timedelta(seconds=1), IP)
+    with pytest.raises(SessionRequiredError) as raised:
+        service.resolve("cookie-1", expires_at, IP)
 
+    # Es el vencimiento comun, no un cierre por inactividad.
+    assert not isinstance(raised.value, SessionIdleError)
     # Vencida se borra: no hay forma de reactivarla.
     assert rows(db_session) == []
+    assert audit_rows(db_session) == []
+
+
+def test_pasada_la_vida_maxima_no_es_inactividad_aunque_tambien_este_inactiva(
+    db_session, settings
+):
+    add_session(db_session)
+
+    with pytest.raises(SessionRequiredError) as raised:
+        make_service(db_session, settings).resolve(
+            "cookie-1", T0 + timedelta(hours=MAX_HOURS), IP
+        )
+
+    assert not isinstance(raised.value, SessionIdleError)
 
 
 def test_vencimiento_por_inactividad(db_session, settings):
     add_session(db_session)
     service = make_service(db_session, settings)
-    idle = timedelta(minutes=IDLE_MINUTES)
 
-    with pytest.raises(SessionRequiredError):
-        service.resolve("cookie-1", T0 + idle + timedelta(seconds=1))
+    with pytest.raises(SessionIdleError):
+        service.resolve("cookie-1", T0 + IDLE + timedelta(seconds=1), IP)
 
     assert rows(db_session) == []
 
@@ -239,33 +267,70 @@ def test_vencimiento_por_inactividad(db_session, settings):
 def test_justo_en_el_limite_de_inactividad_sigue_viva(db_session, settings):
     add_session(db_session)
 
-    make_service(db_session, settings).resolve("cookie-1", T0 + timedelta(minutes=IDLE_MINUTES))
+    make_service(db_session, settings).resolve("cookie-1", T0 + IDLE, IP)
 
     assert len(rows(db_session)) == 1
+
+
+def test_una_request_no_extiende_la_sesion(db_session, settings):
+    """ADR 0007: el SPA hace requests solo, sin nadie delante. Si contaran,
+    una pestana abierta mantendria viva la sesion."""
+    add_session(db_session)
+    service = make_service(db_session, settings)
+
+    service.resolve("cookie-1", T0 + IDLE - timedelta(minutes=1), IP)
+
+    [row] = rows(db_session)
+    assert row.last_seen_at == T0
+    with pytest.raises(SessionIdleError):
+        service.resolve("cookie-1", T0 + IDLE + timedelta(seconds=1), IP)
+
+
+# --- record_activity (POST /auth/activity) -----------------------------------
 
 
 def test_la_actividad_extiende_la_sesion(db_session, settings):
     add_session(db_session)
     service = make_service(db_session, settings)
-    idle = timedelta(minutes=IDLE_MINUTES)
+    activity = T0 + IDLE - timedelta(minutes=1)
 
-    service.resolve("cookie-1", T0 + idle - timedelta(minutes=1))
+    assert service.record_activity(hash_secret("cookie-1"), activity) is True
+
     # Sin la actividad de arriba, ya estaria vencida por inactividad.
-    service.resolve("cookie-1", T0 + idle + timedelta(minutes=30))
+    service.resolve("cookie-1", activity + IDLE, IP)
+    [row] = rows(db_session)
+    assert row.last_seen_at == activity
 
 
-def test_last_seen_at_se_actualiza_a_lo_sumo_una_vez_por_minuto(db_session, settings):
+def test_un_aviso_a_menos_de_30_s_del_anterior_se_ignora(db_session, settings):
     add_session(db_session)
     service = make_service(db_session, settings)
+    early = T0 + ACTIVITY_MIN_INTERVAL - timedelta(seconds=1)
 
-    service.resolve("cookie-1", T0 + TOUCH_INTERVAL)
+    assert service.record_activity(hash_secret("cookie-1"), early) is False
+
     [row] = rows(db_session)
     assert row.last_seen_at == T0
 
-    later = T0 + TOUCH_INTERVAL + timedelta(seconds=1)
-    service.resolve("cookie-1", later)
+
+def test_un_aviso_a_30_s_o_mas_del_anterior_se_guarda(db_session, settings):
+    add_session(db_session)
+    service = make_service(db_session, settings)
+    first = T0 + ACTIVITY_MIN_INTERVAL
+    second = first + ACTIVITY_MIN_INTERVAL
+
+    assert service.record_activity(hash_secret("cookie-1"), first) is True
+    # El tope se cuenta desde el ultimo que se GUARDO.
+    assert service.record_activity(hash_secret("cookie-1"), second - timedelta(seconds=1)) is False
+    assert service.record_activity(hash_secret("cookie-1"), second) is True
+
     [row] = rows(db_session)
-    assert row.last_seen_at == later
+    assert row.last_seen_at == second
+
+
+def test_la_actividad_de_una_sesion_cerrada_no_hace_nada(db_session, settings):
+    assert make_service(db_session, settings).record_activity(hash_secret("no-existe"), T0) is False
+    assert rows(db_session) == []
 
 
 # --- end_session -------------------------------------------------------------
@@ -464,18 +529,18 @@ def test_el_vencimiento_es_el_de_la_inactividad_si_llega_antes(db_session, setti
     add_session(db_session)
     service = make_service(db_session, settings)
 
-    deadline = service.session_deadline(hash_secret("cookie-1"), T0 + timedelta(minutes=5))
+    deadline = service.session_deadline(hash_secret("cookie-1"), T0 + timedelta(minutes=1), IP)
 
-    assert deadline == T0 + timedelta(minutes=IDLE_MINUTES)
+    assert deadline == SessionDeadline(at=T0 + IDLE, idle=True)
 
 
 def test_el_vencimiento_es_el_absoluto_si_llega_antes(db_session, settings):
-    add_session(db_session, expires_at=T0 + timedelta(minutes=10))
+    add_session(db_session, expires_at=T0 + timedelta(minutes=3))
     service = make_service(db_session, settings)
 
-    deadline = service.session_deadline(hash_secret("cookie-1"), T0 + timedelta(minutes=5))
+    deadline = service.session_deadline(hash_secret("cookie-1"), T0 + timedelta(minutes=1), IP)
 
-    assert deadline == T0 + timedelta(minutes=10)
+    assert deadline == SessionDeadline(at=T0 + timedelta(minutes=3), idle=False)
 
 
 def test_consultar_el_vencimiento_no_cuenta_como_actividad(db_session, settings):
@@ -484,44 +549,107 @@ def test_consultar_el_vencimiento_no_cuenta_como_actividad(db_session, settings)
     add_session(db_session)
     service = make_service(db_session, settings)
 
-    service.session_deadline(hash_secret("cookie-1"), T0 + timedelta(minutes=30))
+    service.session_deadline(hash_secret("cookie-1"), T0 + timedelta(minutes=3), IP)
 
     [row] = rows(db_session)
     assert row.last_seen_at == T0
 
 
-def test_el_vencimiento_sigue_a_la_actividad_rest(db_session, settings):
-    """El vigilante vuelve a consultar al despertar porque REST pudo haber
-    corrido el vencimiento."""
+def test_el_vencimiento_sigue_a_la_actividad(db_session, settings):
+    """El vigilante vuelve a consultar al despertar porque POST /auth/activity
+    pudo haber corrido el vencimiento."""
     add_session(db_session)
     service = make_service(db_session, settings)
-    activity = T0 + timedelta(minutes=30)
+    activity = T0 + timedelta(minutes=3)
 
-    service.resolve("cookie-1", activity)
+    service.record_activity(hash_secret("cookie-1"), activity)
 
-    deadline = service.session_deadline(hash_secret("cookie-1"), activity)
-    assert deadline == activity + timedelta(minutes=IDLE_MINUTES)
+    deadline = service.session_deadline(hash_secret("cookie-1"), activity, IP)
+    assert deadline == SessionDeadline(at=activity + IDLE, idle=True)
 
 
-@pytest.mark.parametrize(
-    ("expires_at", "now"),
-    [
-        (T0 + timedelta(hours=MAX_HOURS), T0 + timedelta(minutes=IDLE_MINUTES, seconds=1)),
-        (T0 + timedelta(minutes=10), T0 + timedelta(minutes=10)),
-    ],
-    ids=["inactividad", "absoluto"],
-)
-def test_una_sesion_vencida_no_tiene_vencimiento_y_se_borra(
-    db_session, settings, expires_at, now
-):
-    add_session(db_session, expires_at=expires_at)
+def test_una_sesion_inactiva_lanza_session_idle_y_se_borra(db_session, settings):
+    add_session(db_session)
     service = make_service(db_session, settings)
 
-    assert service.session_deadline(hash_secret("cookie-1"), now) is None
+    with pytest.raises(SessionIdleError):
+        service.session_deadline(hash_secret("cookie-1"), T0 + IDLE + timedelta(seconds=1), IP)
+
+    assert rows(db_session) == []
+
+
+def test_una_sesion_vencida_lanza_y_se_borra(db_session, settings):
+    add_session(db_session, expires_at=T0 + timedelta(minutes=3))
+    service = make_service(db_session, settings)
+
+    with pytest.raises(SessionRequiredError) as raised:
+        service.session_deadline(hash_secret("cookie-1"), T0 + timedelta(minutes=3), IP)
+
+    assert not isinstance(raised.value, SessionIdleError)
     assert rows(db_session) == []
 
 
 def test_una_sesion_cerrada_no_tiene_vencimiento(db_session, settings):
     service = make_service(db_session, settings)
 
-    assert service.session_deadline(hash_secret("cookie-1"), T0) is None
+    with pytest.raises(SessionRequiredError):
+        service.session_deadline(hash_secret("cookie-1"), T0, IP)
+
+
+# --- cierre por inactividad en la auditoria (ADR 0007) ------------------------
+
+
+@pytest.mark.parametrize("via", ["resolve", "session_deadline"])
+def test_la_inactividad_queda_auditada_como_logout_con_el_usuario(db_session, settings, via):
+    add_session(db_session)
+    service = make_service(db_session, settings)
+    later = T0 + IDLE + timedelta(seconds=1)
+
+    with pytest.raises(SessionIdleError):
+        if via == "resolve":
+            service.resolve("cookie-1", later, IP)
+        else:
+            service.session_deadline(hash_secret("cookie-1"), later, IP)
+
+    assert audit_rows(db_session) == [("5f1a2b3c", IP, "logout", "success", "idle")]
+
+
+def test_la_inactividad_se_audita_una_sola_vez(db_session, settings):
+    """Dos pestanas (o REST y un vigilante) la encuentran inactiva a la vez:
+    la segunda ya no la encuentra, y no deja otra fila."""
+    add_session(db_session)
+    service = make_service(db_session, settings)
+    later = T0 + IDLE + timedelta(seconds=1)
+
+    with pytest.raises(SessionIdleError):
+        service.resolve("cookie-1", later, IP)
+    with pytest.raises(SessionRequiredError):
+        service.resolve("cookie-1", later, IP)
+
+    assert len(audit_rows(db_session)) == 1
+
+
+def test_el_logout_por_inactividad_queda_auditado_con_el_motivo(db_session, settings):
+    add_session(db_session)
+
+    make_service(db_session, settings).logout("cookie-1", IP, idle=True)
+
+    assert audit_rows(db_session) == [("5f1a2b3c", IP, "logout", "success", "idle")]
+
+
+def test_el_logout_por_inactividad_despues_de_que_la_detecto_el_servidor(
+    db_session, settings
+):
+    """El servidor la dio por inactiva (p. ej. al volver de una suspension) y
+    despues el navegador hace el logout: ese ya no encuentra la sesion."""
+    add_session(db_session)
+    service = make_service(db_session, settings)
+    with pytest.raises(SessionIdleError):
+        service.resolve("cookie-1", T0 + IDLE + timedelta(seconds=1), IP)
+
+    service.logout("cookie-1", IP, idle=True)
+
+    assert audit_rows(db_session) == [
+        ("5f1a2b3c", IP, "logout", "success", "idle"),
+        (None, IP, "logout", "success", "idle"),
+    ]

@@ -15,8 +15,10 @@ start); si no, el servidor cierra con 4409 y el script lo informa.
 
 Se autentica como el navegador: abre una sesion de desarrollo
 (scripts/dev/dev_session.py) y manda su cookie y el header Origin del SSE en
-cada handshake. Como los WebSocket no cuentan como actividad, una medicion
-que dure mas de SESSION_IDLE_MINUTES en total termina cortada con 1008.
+cada handshake. Los WebSocket no cuentan como actividad (ADR 0007): como el
+SPA mientras se mira Tiempo Real, el script avisa actividad con
+POST /auth/activity cada minuto. Si no, una medicion de varias filas, que
+dura mas de SESSION_IDLE_MINUTES, terminaria cortada con 1008 `session_idle`.
 
 Supone que el reloj de este proceso y el del backend son el mismo: corre en el
 contenedor del backend, en la misma maquina. Medir desde otra maquina exige
@@ -33,6 +35,9 @@ import json
 import statistics
 import sys
 import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -43,6 +48,43 @@ from dev_session import create_dev_session
 
 # Mismo limite que el RNF01.
 LIMIT_MS = 2000.0
+# Cada cuanto se avisa actividad: el mismo ritmo que el SPA (ADR 0007).
+ACTIVITY_INTERVAL_SECONDS = 60
+
+
+def http_base_url(ws_base_url: str) -> str:
+    """La base REST que corresponde a la de los WebSocket (ws -> http)."""
+    if ws_base_url.startswith("wss://"):
+        return "https://" + ws_base_url.removeprefix("wss://")
+    return "http://" + ws_base_url.removeprefix("ws://")
+
+
+def activity_sender(api_url: str, cookie: str) -> Callable[[], None]:
+    """POST /auth/activity con la cookie y X-Client-Ajax, como el SPA.
+
+    Una falla se informa y no corta la medicion: si la sesion vence, los
+    WebSocket cierran con 1008 y la fila lo muestra.
+    """
+
+    def send() -> None:
+        request = urllib.request.Request(
+            f"{api_url}/auth/activity",
+            method="POST",
+            headers={"Cookie": cookie, "X-Client-Ajax": "1"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=5):
+                pass
+        except (urllib.error.URLError, TimeoutError) as error:
+            print(f"No se pudo avisar actividad: {error}", file=sys.stderr)
+
+    return send
+
+
+async def keep_session_alive(send_activity: Callable[[], None]) -> None:
+    while True:
+        await asyncio.to_thread(send_activity)
+        await asyncio.sleep(ACTIVITY_INTERVAL_SECONDS)
 
 
 @dataclass
@@ -120,19 +162,30 @@ def percentile(values: list[float], q: float) -> float:
     return ordered[index]
 
 
-async def measure(base_url: str, handshake: dict, clients: int, seconds: int, variables: list[str]):
+async def measure(
+    base_url: str,
+    handshake: dict,
+    clients: int,
+    seconds: int,
+    variables: list[str],
+    send_activity: Callable[[], None],
+):
     url = f"{base_url}/realtime/ws"
     barrier = Barrier(clients)
     results = [ClientResult() for _ in range(clients)]
+    keep_alive = asyncio.create_task(keep_session_alive(send_activity))
     tasks = [
         asyncio.create_task(run_client(url, handshake, variables, barrier, r)) for r in results
     ]
 
-    await barrier.ready.wait()
-    barrier.start = time.time()
-    barrier.deadline = barrier.start + seconds
-    barrier.go.set()
-    await asyncio.gather(*tasks)
+    try:
+        await barrier.ready.wait()
+        barrier.start = time.time()
+        barrier.deadline = barrier.start + seconds
+        barrier.go.set()
+        await asyncio.gather(*tasks)
+    finally:
+        keep_alive.cancel()
     return results
 
 
@@ -178,23 +231,31 @@ def main() -> int:
 
     settings = get_settings()
     cookie = create_dev_session("perf-realtime-latency", hours=2)
+    cookie_header = f"{settings.session_cookie_name}={cookie}"
     # Lo que manda un navegador en el SPA: sin el Origin del SSE, el backend
     # rechaza el handshake (Cross-Site WebSocket Hijacking).
     handshake = {
         "origin": settings.allowed_origin,
-        "additional_headers": {"Cookie": f"{settings.session_cookie_name}={cookie}"},
+        "additional_headers": {"Cookie": cookie_header},
     }
+    send_activity = activity_sender(http_base_url(args.base_url), cookie_header)
 
     rows = []
     for count in counts:
         print(f"Midiendo con {count} cliente(s) durante {args.seconds} s...", file=sys.stderr)
-        results = asyncio.run(measure(args.base_url, handshake, count, args.seconds, variables))
+        results = asyncio.run(
+            measure(args.base_url, handshake, count, args.seconds, variables, send_activity)
+        )
         rows.append(report(count, results))
         if 4409 in rows[-1]["close_codes"]:
             print("El servidor cerro con 4409: el reactor no esta operando.", file=sys.stderr)
             break
         if 1008 in rows[-1]["close_codes"]:
-            print("El servidor cerro con 1008: la sesion se rechazo o vencio.", file=sys.stderr)
+            print(
+                "El servidor cerro con 1008: la sesion se rechazo o vencio"
+                " (si fue por inactividad, ver los avisos de actividad).",
+                file=sys.stderr,
+            )
             break
 
     if args.json:

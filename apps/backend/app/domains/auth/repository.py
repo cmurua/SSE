@@ -67,11 +67,22 @@ class SessionRepository:
         """La sesion, este vencida o no: decidirlo es del servicio."""
         return self._db.get(UserSession, session_hash)
 
-    def touch(self, session_hash: str, now: datetime) -> bool:
-        """Registra actividad. Devuelve False si la sesion ya no existe."""
+    def touch(
+        self, session_hash: str, now: datetime, *, seen_before: datetime | None = None
+    ) -> bool:
+        """Registra actividad. Devuelve si se guardo.
+
+        Con `seen_before`, solo se guarda si `last_seen_at <= seen_before`:
+        es el tope de POST /auth/activity, en la misma sentencia para que dos
+        avisos simultaneos no lo salteen. False si la sesion ya no existe o
+        si se descarto por ese tope.
+        """
+        condition = UserSession.id == session_hash
+        if seen_before is not None:
+            condition = condition & (UserSession.last_seen_at <= seen_before)
         result = self._db.execute(
             update(UserSession)
-            .where(UserSession.id == session_hash)
+            .where(condition)
             .values(last_seen_at=now)
             # La sesion de SQLAlchemy puede tener la fila cargada: se le
             # actualiza el valor para que un get() posterior no lo vea viejo.

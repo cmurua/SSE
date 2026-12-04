@@ -14,8 +14,14 @@ Se imprime solo el valor de la cookie, para usarlo asi:
     curl -b "sse_session=<valor>" http://localhost:8000/api/v1/auth/me
 
 La sesion vence a las `--hours` horas, y antes si pasa SESSION_IDLE_MINUTES
-sin requests REST: un WebSocket abierto no cuenta como actividad. Se cierra
-como cualquier otra, con GET /api/v1/auth/logout y esa cookie.
+(5 por defecto) sin avisar actividad. Solo cuenta POST /auth/activity, como
+en el SPA: las demas requests y los WebSocket abiertos no la extienden (ver
+docs/decisions/0007-inactividad-de-sesion.md). Para mantenerla viva:
+
+    curl -X POST -H "X-Client-Ajax: 1" -b "sse_session=<valor>" \
+        http://localhost:8000/api/v1/auth/activity
+
+Se cierra como cualquier otra, con GET /api/v1/auth/logout y esa cookie.
 
 `create_dev_session()` la usa tambien scripts/perf/realtime_latency.py.
 """

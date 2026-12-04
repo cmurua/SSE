@@ -63,6 +63,13 @@ def test_cierre_de_sesion(service: AuditService, db_session: Session, action: st
     assert entry.created_at is not None
 
 
+def test_cierre_por_inactividad_con_el_motivo(service: AuditService, db_session: Session):
+    service.log_logout("5f1a2b3c", "10.0.0.9", "logout", detail="idle")
+
+    [entry] = entries(db_session)
+    assert (entry.user, entry.action, entry.detail) == ("5f1a2b3c", "logout", "idle")
+
+
 def test_logout_sin_sesion_se_registra_sin_usuario(service: AuditService, db_session: Session):
     service.log_logout(None, "10.0.0.7", "logout")
 

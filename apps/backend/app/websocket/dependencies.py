@@ -13,6 +13,9 @@
 # Si no hay sesion, el endpoint nunca se ejecuta: la dependency lanza
 # WebSocketException y el handler de core/exceptions.py cierra la conexion
 # con 1008, sin que el cliente llegue a suscribirse.
+#
+# El motivo del 1008 es texto para humanos, salvo uno: `session_idle`, el
+# cierre por inactividad (ADR 0007), que el SPA trata distinto.
 import asyncio
 import logging
 from collections.abc import AsyncIterator
@@ -23,14 +26,20 @@ import anyio
 from fastapi import Depends, WebSocket, WebSocketException
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.exceptions import SessionRequiredError
-from app.domains.auth.dependencies import (
+from app.core.exceptions import (
+    SESSION_IDLE_CODE,
     SESSION_REQUIRED_DETAIL,
+    SessionIdleError,
+    SessionRequiredError,
+)
+from app.domains.audit.dependencies import ClientIp
+from app.domains.auth.dependencies import (
     AuthServiceFactory,
     AuthServiceFactoryDep,
     SettingsDep,
 )
 from app.domains.auth.schemas import AuthenticatedUser
+from app.domains.auth.service import SessionDeadline
 from app.websocket import sessions
 from app.websocket.events import WSCloseCode
 
@@ -53,51 +62,71 @@ def _reject(reason: str) -> WebSocketException:
     return WebSocketException(code=WSCloseCode.POLICY_VIOLATION, reason=reason)
 
 
+def _close_reason(exc: SessionRequiredError) -> str:
+    return SESSION_IDLE_CODE if isinstance(exc, SessionIdleError) else SESSION_REQUIRED_DETAIL
+
+
 async def _watch_session(
     websocket: WebSocket,
     session_id: str,
-    expires_at: datetime,
+    deadline: SessionDeadline,
     open_service: AuthServiceFactory,
+    ip: str,
 ) -> None:
     """Cierra con 1008 cuando la sesion vence o desaparece.
 
     REST revalida la sesion en cada request; un WebSocket vive horas con un
     solo handshake. Duerme hasta el proximo vencimiento posible y recien ahi
-    vuelve a consultar, porque la actividad REST de la misma sesion pudo
-    haberlo corrido. El logout y el Single Logout no lo esperan: cierran en
-    el acto con sessions.close_session_sockets().
+    vuelve a consultar, porque POST /auth/activity pudo haberlo corrido. El
+    logout y el Single Logout no lo esperan: cierran en el acto con
+    sessions.close_session_sockets().
 
-    `expires_at` es el vencimiento que se leyo en el handshake.
+    `deadline` es el vencimiento que se leyo en el handshake. `ip` es la del
+    cliente, para la auditoria si el que detecta la inactividad es este
+    vigilante.
     """
 
-    def deadline() -> datetime | None:
+    def next_deadline() -> SessionDeadline:
         with open_service() as service:
-            return service.session_deadline(session_id, datetime.now(UTC))
+            return service.session_deadline(session_id, datetime.now(UTC), ip)
 
+    # `deadline` es siempre el de la ultima consulta que funciono; `wake_at`,
+    # cuando volver a consultar (despues de una falla de la base, antes).
+    wake_at = deadline.at
     while True:
-        remaining = (expires_at - datetime.now(UTC)).total_seconds()
+        remaining = (wake_at - datetime.now(UTC)).total_seconds()
         await asyncio.sleep(max(remaining, MIN_RECHECK_SECONDS))
         try:
             # El repositorio es sincronico: en un hilo, para no frenar el
             # event loop (y con el, el resto de los WebSockets).
-            next_expiry = await anyio.to_thread.run_sync(deadline)
+            deadline = await anyio.to_thread.run_sync(next_deadline)
+        except SessionRequiredError as exc:
+            reason = _close_reason(exc)
+            # La sesion ya no esta, y no se sabe por que: la pudo borrar el
+            # vigilante de otra pestana, o un request REST, al encontrarla
+            # inactiva. Si lo ultimo que se supo es que vencia por
+            # inactividad y eso ya paso, fue eso. Un logout no llega aca:
+            # cierra el socket antes.
+            if deadline.idle and datetime.now(UTC) > deadline.at:
+                reason = SESSION_IDLE_CODE
+            await sessions.close_policy_violation(websocket, reason)
+            return
         except SQLAlchemyError:
             logger.warning(
                 "No se pudo consultar la sesion de un WebSocket; se reintenta en %.0f s",
                 DB_RETRY_SECONDS,
                 exc_info=True,
             )
-            expires_at = datetime.now(UTC) + timedelta(seconds=DB_RETRY_SECONDS)
+            wake_at = datetime.now(UTC) + timedelta(seconds=DB_RETRY_SECONDS)
             continue
-
-        if next_expiry is None:
-            await sessions.close_policy_violation(websocket, SESSION_REQUIRED_DETAIL)
-            return
-        expires_at = next_expiry
+        wake_at = deadline.at
 
 
 async def get_current_user_ws(
-    websocket: WebSocket, settings: SettingsDep, open_service: AuthServiceFactoryDep
+    websocket: WebSocket,
+    settings: SettingsDep,
+    open_service: AuthServiceFactoryDep,
+    ip: ClientIp,
 ) -> AsyncIterator[AuthenticatedUser]:
     """Usuario de la sesion de la cookie, o conexion cerrada con 1008.
 
@@ -115,26 +144,27 @@ async def get_current_user_ws(
     if not raw:
         raise _reject(SESSION_REQUIRED_DETAIL)
 
-    def resolve() -> tuple[AuthenticatedUser, datetime | None]:
+    def resolve() -> tuple[AuthenticatedUser, SessionDeadline]:
         with open_service() as service:
             now = datetime.now(UTC)
-            user = service.resolve(raw, now)
-            return user, service.session_deadline(user.session_id, now)
+            user = service.resolve(raw, now, ip)
+            # Lanza si se cerro entre las dos consultas (un logout en otra
+            # pestana).
+            return user, service.session_deadline(user.session_id, now, ip)
 
     try:
-        user, expires_at = await anyio.to_thread.run_sync(resolve)
-    except SessionRequiredError:
-        raise _reject(SESSION_REQUIRED_DETAIL) from None
-    if expires_at is None:
-        # Se cerro entre las dos consultas (un logout en otra pestana).
-        raise _reject(SESSION_REQUIRED_DETAIL)
+        user, deadline = await anyio.to_thread.run_sync(resolve)
+    except SessionRequiredError as exc:
+        raise _reject(_close_reason(exc)) from None
 
     # Carrera aceptada: un logout que llega mientras corre resolve() (unos
     # milisegundos) no encuentra esta conexion en el registro. La cierra
-    # igual el vigilante al despertar, como tarde al vencer la inactividad.
+    # igual el vigilante al despertar, como tarde al vencer la inactividad,
+    # y con el motivo `session_idle`: el cliente hace un segundo logout, que
+    # es idempotente.
     sessions.register(user.session_id, websocket)
     watchdog = asyncio.create_task(
-        _watch_session(websocket, user.session_id, expires_at, open_service),
+        _watch_session(websocket, user.session_id, deadline, open_service, ip),
         name="ws-session-watchdog",
     )
     try:

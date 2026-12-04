@@ -32,7 +32,7 @@ tokens. En desarrollo, CAS es el mock de `docker compose`
 | `CAS_SLO_ENABLED` | `true` | Atiende el `POST` de Single Logout que manda CAS. |
 | `SESSION_COOKIE_NAME` | `sse_session` | Nombre de la cookie de sesion. |
 | `SESSION_COOKIE_SECURE` | `false` | `true` en todo entorno con HTTPS. Con `true`, el navegador no manda la cookie a `http://localhost`. |
-| `SESSION_IDLE_MINUTES` | `60` | Inactividad maxima (sin requests REST). Desde la tarea 4.2: `5` por defecto, y solo cuenta `POST /auth/activity` (ADR 0007). |
+| `SESSION_IDLE_MINUTES` | `5` | Inactividad maxima. Solo la extiende `POST /auth/activity`, no las demas requests (ADR 0007). Minimo `2`: un valor menor falla al arrancar. |
 | `SESSION_MAX_HOURS` | `12` | Vida maxima de una sesion. |
 
 En el navegador el SSE se usa siempre por `http://localhost:5173`, el
@@ -49,6 +49,13 @@ curl -b "sse_session=$COOKIE" http://localhost:8000/api/v1/auth/me
 responde 418; los `POST` necesitan `X-Client-Ajax: 1` y los WebSocket
 `Origin: <CAS_SERVICE_URL>`. `scripts/perf/realtime_latency.py` abre su
 sesion igual.
+
+La sesion vence a los `SESSION_IDLE_MINUTES` sin avisar actividad, aunque se
+la siga usando: para mantenerla viva,
+
+```
+curl -X POST -H "X-Client-Ajax: 1" -b "sse_session=$COOKIE" http://localhost:8000/api/v1/auth/activity
+```
 
 ## Detras de nginx
 
