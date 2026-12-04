@@ -3,10 +3,13 @@
 // <Outlet/> en vez de children por prop y <NavLink> en vez de onNav().
 // El indicador SERMO vive en su propio archivo (SermoIndicator.tsx) y el
 // selector de idioma en components/ui/LanguageSelector.tsx (tarea 7.2).
+// El aviso previo al cierre por inactividad (IdleWarningDialog, tarea 4.4)
+// se monta aca: el AppShell esta en todas las pantallas con sesion.
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuthContext } from "./providers/authContext";
 import { SermoIndicator } from "./SermoIndicator";
+import { IdleWarningDialog } from "@/features/auth/components/IdleWarningDialog";
 import { IHelp, ILogOut } from "@/components/icons";
 import { LanguageSelector } from "@/components/ui/LanguageSelector";
 
@@ -100,6 +103,8 @@ export function AppShell() {
           <div className="font-mono">{t("footer.readOnly")}</div>
         </div>
       </footer>
+
+      <IdleWarningDialog />
     </div>
   );
 }
