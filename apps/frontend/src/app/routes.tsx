@@ -14,6 +14,8 @@ import { AboutPage } from "@/features/about/pages/AboutPage";
 export function AppRoutes() {
   return (
     <Routes>
+      {/* Publica. No hay ruta de callback: CAS vuelve a
+          /api/v1/auth/validate, que atiende el backend. */}
       <Route path="/login" element={<LoginPage />} />
       <Route element={<AppShell />}>
         <Route path="/" element={<HomePage />} />
