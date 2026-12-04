@@ -6,7 +6,10 @@
 // 1. Clonar el <svg> y copiarle a cada elemento los estilos calculados. Los
 //    colores del grafico salen de clases de globals.css con variables CSS, y
 //    un SVG dibujado como imagen no ve la hoja de estilos de la pagina: sin
-//    esto el PNG sale negro sobre transparente.
+//    esto el PNG sale negro sobre transparente. Van como atributos de
+//    presentacion de SVG (`fill="..."`) y no como atributo `style`: la CSP
+//    del despliegue (style-src 'self', ver infra/nginx) bloquea los estilos
+//    en linea, y llenaba la consola de errores en cada exportacion.
 // 2. Armar un SVG nuevo con el titulo, la leyenda y el grafico debajo. El
 //    titulo y la leyenda en pantalla son HTML, fuera del <svg>.
 // 3. Dibujarlo en un canvas al doble de resolucion y pedirle el PNG.
@@ -15,7 +18,8 @@
 // canvas) como parametro, asi se prueban sin navegador.
 
 /** Propiedades que definen como se ve el grafico. Lo demas (layout, cursor,
- *  transiciones) no importa en una imagen. */
+ *  transiciones) no importa en una imagen. Todas son tambien atributos de
+ *  presentacion de SVG, que es como se copian. */
 export const INLINED_STYLE_PROPERTIES = [
   "fill",
   "fill-opacity",
@@ -43,21 +47,18 @@ export interface StyleReader {
   getPropertyValue(property: string): string;
 }
 
-/** Copia los estilos calculados de `source` (y sus hijos) como atributo
- *  `style` de `target`, que tiene que ser un clon de `source`. */
+/** Copia los estilos calculados de `source` (y sus hijos) como atributos de
+ *  presentacion de `target`, que tiene que ser un clon de `source`. */
 export function inlineComputedStyles(
   source: StylableNode,
   target: StylableNode,
   getStyle: (node: StylableNode) => StyleReader,
 ): void {
   const style = getStyle(source);
-  const declarations = INLINED_STYLE_PROPERTIES.map((property) => [
-    property,
-    style.getPropertyValue(property).trim(),
-  ])
-    .filter(([, value]) => value !== "")
-    .map(([property, value]) => `${property}:${value}`);
-  if (declarations.length > 0) target.setAttribute("style", declarations.join(";"));
+  for (const property of INLINED_STYLE_PROPERTIES) {
+    const value = style.getPropertyValue(property).trim();
+    if (value !== "") target.setAttribute(property, value);
+  }
 
   for (let i = 0; i < source.children.length; i++) {
     inlineComputedStyles(source.children[i], target.children[i], getStyle);

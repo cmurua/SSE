@@ -37,7 +37,11 @@ from app.domains.auth.service import AuthService, hash_secret
 from app.main import app
 from app.websocket import dependencies as ws_dependencies
 from app.websocket import sessions
-from app.websocket.dependencies import ORIGIN_NOT_ALLOWED_REASON, CurrentUserWS
+from app.websocket.dependencies import (
+    ORIGIN_NOT_ALLOWED_REASON,
+    TOO_MANY_CONNECTIONS_REASON,
+    CurrentUserWS,
+)
 from app.websocket.events import WSCloseCode
 from app.websocket.sessions import SESSION_CLOSED_REASON
 from tests.domains.auth.test_router import single_logout_form
@@ -516,3 +520,41 @@ def test_los_websocket_reales_exigen_el_origen_del_sse(url: str):
 
     assert closed.code == WSCloseCode.POLICY_VIOLATION
     assert closed.reason == ORIGIN_NOT_ALLOWED_REASON
+
+
+# --- Tope de conexiones por sesion ---------------------------------------------
+
+
+def test_pasado_el_tope_de_conexiones_por_sesion_cierra_con_1013(
+    client: TestClient, db_session: Session, settings: Settings, recorder: RecordingApp
+):
+    # Sin tope, una sesion podia abrir cientos de conexiones, cada una con su
+    # vigilante. 1013 y no 1008: la sesion sigue valiendo y el cliente
+    # reintenta con backoff, en vez de volver al login.
+    settings.ws_max_connections_per_session = 2
+    session_id = add_session(db_session)
+    otra = add_session(db_session, "otra-cookie", ticket="ST-otro")
+
+    with (
+        client.websocket_connect(URL, headers=browser()) as primera,
+        client.websocket_connect(URL, headers=browser()) as segunda,
+    ):
+        primera.receive_json()
+        segunda.receive_json()
+
+        recorder.sent.clear()
+        closed = connect_and_expect_close(client, headers=browser())
+        assert closed.code == WSCloseCode.TRY_AGAIN_LATER
+        assert closed.reason == TOO_MANY_CONNECTIONS_REASON
+        # El cliente real recibe el codigo: se acepto antes de cerrar.
+        assert recorder.sent[0] == "websocket.accept"
+        assert sessions.open_count(session_id) == 2
+
+        # El tope es por sesion: otra sesion entra.
+        with client.websocket_connect(URL, headers=browser("otra-cookie")) as tercera:
+            assert tercera.receive_json() == {"id": "5f1a2b3c"}
+        assert sessions.open_count(otra) == 0
+
+    # Al cerrar una, se libera el lugar.
+    with client.websocket_connect(URL, headers=browser()) as nueva:
+        nueva.receive_json()

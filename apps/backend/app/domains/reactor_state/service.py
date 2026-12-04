@@ -18,7 +18,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -43,6 +43,16 @@ class AcquisitionController:
 
     async def stop(self) -> None: ...
 
+    @property
+    def last_sample_at(self) -> datetime | None:
+        """Hora (del servidor) de la ultima muestra leida."""
+
+
+# Lo minimo que se suma a la ultima muestra para cerrar la operacion: la
+# ventana de los historicos es [inicio, fin), y una muestra justo en el
+# cierre quedaria afuera.
+_AFTER_LAST_SAMPLE = timedelta(microseconds=1)
+
 
 @dataclass(frozen=True)
 class _Transition:
@@ -51,8 +61,8 @@ class _Transition:
     sermo: bool
     occurred_at: datetime
     metadata: object | None
-    # Si el mensaje traia su propio timestamp. Solo en ese caso tiene sentido
-    # medir cuanto tardo en detectarse (RNF01).
+    # Si `occurred_at` es la hora que trajo el mensaje (y no la de recepcion).
+    # Solo en ese caso tiene sentido medir cuanto tardo en detectarse (RNF01).
     timestamped: bool
 
 
@@ -66,6 +76,7 @@ class ReactorStateService:
         default_notes: str | None = None,
         retry_min_seconds: float = 1.0,
         retry_max_seconds: float = 10.0,
+        end_debounce_seconds: float = 0.0,
     ) -> None:
         self._repository = repository
         self._acquisition = acquisition
@@ -73,6 +84,8 @@ class ReactorStateService:
         self._default_notes = default_notes
         self._retry_min = retry_min_seconds
         self._retry_max = retry_max_seconds
+        # Antirrebote del SERMO OFF (ver _defer_end). 0 = sin antirrebote.
+        self._end_debounce = end_debounce_seconds
 
         self._sermo = False
         self._operation_id: str | None = None
@@ -89,6 +102,9 @@ class ReactorStateService:
         # lock tomado.
         self._pending: _Transition | None = None
         self._retry_task: asyncio.Task | None = None
+        # Antes de esto (reloj del event loop) no se aplica la transicion
+        # pendiente: es el plazo del antirrebote de un OFF. 0 = sin plazo.
+        self._pending_due = 0.0
 
     # -- Lectura ----------------------------------------------------------
     def get_current_state(self) -> ReactorState:
@@ -146,22 +162,30 @@ class ReactorStateService:
         aplica. Una senal nueva siempre reemplaza a la pendiente: lo que vale
         es el ultimo valor que publico la FPGA, no el primero.
         """
+        # Se fija al recibir y no al aplicar: si la base tarda en volver, la
+        # operacion igual tiene que empezar cuando empezo de verdad.
+        event_at, timestamped = _event_time(occurred_at, datetime.now(UTC))
         transition = _Transition(
             sermo=sermo,
-            # Se fija al recibir y no al aplicar: si la base tarda en volver,
-            # la operacion igual tiene que empezar cuando empezo de verdad.
-            occurred_at=_as_utc(occurred_at) or datetime.now(UTC),
+            occurred_at=event_at,
             metadata=metadata,
-            timestamped=occurred_at is not None,
+            timestamped=timestamped,
         )
         async with self._lock:
             superseded, self._pending = self._pending, None
             if self._interrupted_end(superseded, transition):
-                # El reactor se detuvo y volvio a arrancar mientras la base
-                # estaba caida: el cierre nunca llego a la base, asi que la
-                # operacion sigue abierta. Se la retoma en vez de abrir otra
-                # (no se puede abrir ninguna sin base).
+                # El reactor se detuvo y volvio a arrancar antes de que el
+                # cierre llegara a la base: por el antirrebote (un rebote de
+                # la senal) o porque la base estaba caida. La operacion sigue
+                # abierta, y se la retoma en vez de abrir otra.
+                self._pending_due = 0.0
                 await self._resume_acquisition()
+                return False
+            if self._end_debounce > 0 and not transition.sermo and self._sermo:
+                # Un OFF repetido (QoS 1, el retenido al reconectar) no corre
+                # el plazo: la operacion termino con el primero.
+                repeated = superseded is not None and not superseded.sermo
+                await self._defer_end(superseded if repeated else transition, restart=not repeated)
                 return False
             changed = await self._apply_or_defer(transition)
 
@@ -271,17 +295,51 @@ class ReactorStateService:
         self._sermo = transition.sermo
         return True
 
-    async def _retry_pending(self) -> None:
-        """Reintenta la transicion pendiente con backoff hasta que entre.
+    async def _defer_end(self, transition: _Transition, *, restart: bool) -> None:
+        """Antirrebote: el OFF se aplica recien despues del plazo. Con lock.
 
-        Termina sola cuando ya no queda nada pendiente: porque se aplico o
-        porque una senal nueva la volvio innecesaria. El reconectar a la base
-        lo hace el pool de SQLAlchemy (pool_pre_ping) en el proximo intento.
+        Una senal que rebota (un contacto, la FPGA, la red) llega como OFF y
+        ON seguidos, y sin esto cada rebote cerraba la operacion y abria otra
+        con una o ninguna muestra. La toma de datos se corta ya, asi que no
+        queda ninguna muestra despues del OFF; si vuelve el ON antes del
+        plazo, _interrupted_end() retoma la misma operacion.
+
+        El cierre queda con la hora del OFF, no con la del final del plazo.
+        Lo unico que se demora es el aviso: el reactor se sigue viendo en
+        operacion (sin muestras nuevas) durante el plazo.
+        """
+        await self._acquisition.stop()
+        self._pending = transition
+        if restart:
+            self._pending_due = asyncio.get_running_loop().time() + self._end_debounce
+        if self._retry_task is None:
+            self._retry_task = asyncio.create_task(
+                self._retry_pending(), name="reactor-state-retry"
+            )
+
+    def _due_in(self) -> float:
+        """Segundos que faltan para poder aplicar la transicion pendiente."""
+        return max(0.0, self._pending_due - asyncio.get_running_loop().time())
+
+    async def _retry_pending(self) -> None:
+        """Aplica la transicion pendiente cuando se puede, con backoff.
+
+        Pendiente por dos motivos: un OFF esperando el plazo del antirrebote
+        (ver _defer_end) o una transicion que fallo porque la base no
+        respondia. Termina sola cuando ya no queda nada pendiente: porque se
+        aplico o porque una senal nueva la volvio innecesaria. El reconectar
+        a la base lo hace el pool de SQLAlchemy (pool_pre_ping) en el proximo
+        intento.
         """
         delay = self._retry_min
         while True:
-            await asyncio.sleep(delay)
+            await asyncio.sleep(max(delay, self._due_in()))
             async with self._lock:
+                if self._pending is not None and self._due_in() > 0:
+                    # Un OFF nuevo corrio el plazo mientras se dormia.
+                    continue
+                debounced = self._pending_due > 0
+                self._pending_due = 0.0
                 transition, self._pending = self._pending, None
                 changed = False
                 if transition is not None:
@@ -294,19 +352,23 @@ class ReactorStateService:
                     self._retry_task = None
 
             if changed:
-                logger.info("Base recuperada: transicion de SERMO aplicada con retraso.")
+                if debounced:
+                    logger.info("SERMO OFF confirmado tras el antirrebote.")
+                else:
+                    logger.info("Base recuperada: transicion de SERMO aplicada con retraso.")
                 await self._notify()
             if done:
                 return
             delay = min(delay * 2, self._retry_max)
 
     def _interrupted_end(self, superseded: _Transition | None, incoming: _Transition) -> bool:
-        """True si llega un ON mientras un OFF esperaba a la base.
+        """True si llega un ON mientras un OFF esperaba: a la base, o el plazo
+        del antirrebote.
 
         Ese OFF ya habia cortado la toma de datos (se corta antes de cerrar la
-        operacion, y lo que fallo fue el cierre), asi que el estado aplicado
-        sigue en ON pero sin muestras. Ignorar el ON por idempotencia dejaria
-        un ensayo entero sin registrar.
+        operacion, y lo que fallo o se demoro fue el cierre), asi que el
+        estado aplicado sigue en ON pero sin muestras. Ignorar el ON por
+        idempotencia dejaria un ensayo entero sin registrar.
         """
         return (
             superseded is not None
@@ -373,6 +435,7 @@ class ReactorStateService:
         # posterior al `ended_at`, y una muestra fuera del intervalo de su
         # propia operacion rompe las consultas de RF05/RF06.
         await self._acquisition.stop()
+        ended_at = self._end_time(ended_at)
         closed = await asyncio.to_thread(self._repository.close_open, ended_at)
         if closed is None:
             logger.warning("SERMO OFF sin operacion abierta en la base.")
@@ -380,6 +443,31 @@ class ReactorStateService:
             logger.info("SERMO OFF: operacion %s cerrada.", closed["id"])
         self._operation_id = None
         self._operation_started_at = None
+
+    def _end_time(self, ended_at: datetime) -> datetime:
+        """Cierre de la operacion: la hora del OFF, pero nunca antes del
+        inicio ni de la ultima muestra.
+
+        La hora del OFF puede venir del reloj de la FPGA y las muestras llevan
+        la del servidor. Si la FPGA atrasa, el cierre quedaria antes de las
+        ultimas muestras (fuera de la ventana [inicio, fin) de los
+        historicos), o incluso antes del inicio, con duracion negativa.
+        """
+        floor = [ended_at]
+        if self._operation_started_at is not None:
+            floor.append(self._operation_started_at)
+        last_sample = self._acquisition.last_sample_at
+        if last_sample is not None:
+            floor.append(last_sample + _AFTER_LAST_SAMPLE)
+        end = max(floor)
+        if end != ended_at:
+            logger.warning(
+                "SERMO OFF con hora %s, anterior al inicio o a la ultima muestra: "
+                "la operacion se cierra %s.",
+                ended_at.isoformat(),
+                end.isoformat(),
+            )
+        return end
 
     async def _notify(self) -> None:
         if not self._listeners:
@@ -413,6 +501,29 @@ def _attr(metadata: object | None, field: str) -> str | None:
         return None
     value = getattr(metadata, field, None)
     return value or None
+
+
+def _event_time(signal_time: datetime | None, received_at: datetime) -> tuple[datetime, bool]:
+    """Hora de una transicion y si es la que trajo el mensaje.
+
+    La del mensaje (el reloj de la FPGA), salvo que falte o sea posterior a
+    la recepcion: una transicion no puede ocurrir en el futuro. Sin este
+    tope, un mensaje con hora adelantada abria una operacion que empezaba
+    despues de sus propias muestras (que llevan la hora del servidor), y una
+    hora muy adelantada la dejaba primera en el listado para siempre.
+    """
+    signal_time = _as_utc(signal_time)
+    if signal_time is None:
+        return received_at, False
+    if signal_time > received_at:
+        logger.warning(
+            "SERMO con hora %s, posterior a la de recepcion (%s): se usa la de recepcion. "
+            "Revisar el reloj de la FPGA.",
+            signal_time.isoformat(),
+            received_at.isoformat(),
+        )
+        return received_at, False
+    return signal_time, True
 
 
 def _as_utc(value: datetime | None) -> datetime | None:

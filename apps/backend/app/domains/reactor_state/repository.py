@@ -15,14 +15,20 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.timezone import LOCAL_TIMEZONE
 from app.domains.historicals.models import Operation
 
 SessionFactory = Callable[[], Session]
 
 
 def next_operation_id(session: Session, when: datetime) -> str:
-    """Siguiente ID libre con la convencion del prototipo: OP-<anio>-<NNN>."""
-    prefix = f"OP-{when.year}-"
+    """Siguiente ID libre con la convencion del prototipo: OP-<anio>-<NNN>.
+
+    El anio es el del calendario del reactor (hora de Cordoba), el mismo que
+    el nombre por defecto y los filtros de historicos: en UTC, una operacion
+    que arranca el 31/12 a las 21:00 llevaria el ID del anio siguiente.
+    """
+    prefix = f"OP-{when.astimezone(LOCAL_TIMEZONE).year}-"
     used = session.scalars(
         select(Operation.id).where(Operation.id.like(f"{prefix}%"))
     ).all()
@@ -125,14 +131,20 @@ class OperationLifecycleRepository:
             }
 
     def close_open(self, ended_at: datetime | None = None) -> dict | None:
-        """Cierra la operacion abierta. Devuelve None si no habia ninguna."""
+        """Cierra la operacion abierta. Devuelve None si no habia ninguna.
+
+        Nunca antes de su inicio (lo exige tambien un CHECK de la base): una
+        operacion que quedo abierta con un inicio en el futuro, de antes de
+        que se acotara la hora de SERMO, se cierra con duracion cero en vez
+        de fallar al reconciliar.
+        """
         ended_at = ended_at or datetime.now(UTC)
         with self._session_factory() as session:
             operation = find_open_operation(session)
             if operation is None:
                 return None
 
-            operation.ended_at = ended_at
+            operation.ended_at = max(ended_at, operation.started_at)
             session.commit()
             return {
                 "id": operation.id,

@@ -5,8 +5,9 @@
 # perder muestras (ADR 0006).
 import asyncio
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy.exc import OperationalError
 
 from app.domains.reactor_data.acquisition import AcquisitionService
@@ -467,3 +468,53 @@ async def test_si_la_base_vuelve_en_medio_de_un_volcado_el_hueco_queda_contado(c
     assert guardadas < len(source.reads)
     assert "descartadas" in caplog.text
     assert f"{len(source.reads) - guardadas} descartadas" in caplog.text
+
+
+async def test_last_sample_at_es_la_ultima_muestra_y_sobrevive_al_stop():
+    # ReactorStateService la lee despues de stop() para no cerrar la
+    # operacion antes de la ultima muestra.
+    service, _, repository = build()
+    assert service.last_sample_at is None
+
+    await service.start("OP-2026-001", datetime.now(UTC))
+    assert await wait_for(lambda: len(repository.rows) >= 2)
+    await service.stop()
+
+    assert service.last_sample_at == max(row[1] for row in repository.rows)
+
+
+async def test_retomar_la_misma_operacion_sigue_contando_desde_su_inicio():
+    # El antirrebote de SERMO (y un OFF que no pudo cerrar por la base) corta
+    # la toma de datos y la retoma en la MISMA operacion. `read()` recibe
+    # segundos desde el inicio de la operacion: arrancar de nuevo en 0
+    # rompia el contrato, y la fuente simulada repetia la serie desde el
+    # principio a mitad del ensayo.
+    service, source, _ = build()
+    started_at = datetime.now(UTC) - timedelta(seconds=600)
+
+    await service.start("OP-2026-001", started_at)
+    assert await wait_for(lambda: len(source.reads) >= 1)
+    await service.stop()
+    await service.stop()  # un OFF repetido durante el antirrebote
+    source.reads.clear()
+
+    await service.start("OP-2026-001", started_at)
+    assert await wait_for(lambda: len(source.reads) >= 2)
+    await service.stop()
+
+    assert 600 <= source.reads[0] < 601
+    assert source.reads[1] - source.reads[0] == pytest.approx(INTERVAL)
+
+
+async def test_una_operacion_nueva_arranca_en_cero_aunque_la_anterior_se_retomara():
+    service, source, _ = build()
+    await service.start("OP-2026-001", datetime.now(UTC) - timedelta(seconds=600))
+    assert await wait_for(lambda: len(source.reads) >= 1)
+    await service.stop()
+    source.reads.clear()
+
+    await service.start("OP-2026-002", datetime.now(UTC))
+    assert await wait_for(lambda: len(source.reads) >= 1)
+    await service.stop()
+
+    assert source.reads[0] == 0.0

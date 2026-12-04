@@ -42,7 +42,9 @@ class WSCloseCode(IntEnum):
     # 418 de REST; reconectar sin pasar por CAS va a dar lo mismo.
     POLICY_VIOLATION = 1008
     # RFC 6455 7.4.1 (registro IANA). El cliente no consumia los mensajes a
-    # tiempo y se lo desconecto para no frenar al resto. Puede reconectar.
+    # tiempo y se lo desconecto para no frenar al resto, o la sesion ya tiene
+    # el maximo de conexiones abiertas (WS_MAX_CONNECTIONS_PER_SESSION).
+    # Puede reconectar.
     TRY_AGAIN_LATER = 1013
     # Rango privado 4000-4999 (RFC 6455 7.4.2), por analogia con HTTP 409 (Conflict): el pedido choca con
     # el estado actual. realtime.samples solo existe mientras el reactor opera

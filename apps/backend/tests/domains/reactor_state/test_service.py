@@ -5,7 +5,7 @@
 # Los tests no tocan la base ni el broker: el repositorio y la toma de datos
 # se reemplazan por dobles. Lo que se verifica aca es la decision, no el IO.
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import OperationalError
 
@@ -68,6 +68,8 @@ class FakeAcquisition:
         self.stops = 0
         self.running = False
         self.listeners = []
+        # Hora de la ultima muestra leida (reloj del servidor).
+        self.last_sample_at = None
 
     def register_listener(self, listener):
         # El lifespan registra aca el reparto de realtime.samples (3.2).
@@ -90,7 +92,7 @@ class FakeAcquisition:
 RETRY = 0.01
 
 
-def build_service(repository=None):
+def build_service(repository=None, *, end_debounce_seconds=0.0):
     repository = repository or FakeOperationRepository()
     acquisition = FakeAcquisition()
     service = ReactorStateService(
@@ -98,6 +100,7 @@ def build_service(repository=None):
         acquisition=acquisition,
         retry_min_seconds=RETRY,
         retry_max_seconds=RETRY * 4,
+        end_debounce_seconds=end_debounce_seconds,
     )
     return service, repository, acquisition
 
@@ -469,3 +472,142 @@ async def test_shutdown_cancela_el_reintento_pendiente():
     await asyncio.sleep(RETRY * 10)
 
     assert repository.opened == []
+
+
+# --- Hora de la senal -----------------------------------------------------------
+# La hora del mensaje es la del reloj de la FPGA y las muestras llevan la del
+# servidor. Tomarla tal cual dejaba operaciones con duracion negativa o que
+# empezaban despues de sus muestras, invisibles en los historicos.
+
+
+async def test_una_hora_futura_no_adelanta_el_inicio():
+    service, repository, _ = build_service()
+    antes = datetime.now(UTC)
+
+    await service.apply_signal(
+        SermoSignal(sermo=True, timestamp=datetime(2030, 6, 1, tzinfo=UTC))
+    )
+
+    started_at = repository.opened[0]["started_at"]
+    assert antes <= started_at <= datetime.now(UTC)
+    assert service.get_current_state().updated_at == started_at
+
+
+async def test_un_off_anterior_al_inicio_no_deja_duracion_negativa():
+    service, repository, _ = build_service()
+    await service.apply_signal(SermoSignal(sermo=True))
+
+    await service.apply_signal(
+        SermoSignal(sermo=False, timestamp=datetime(2020, 1, 1, tzinfo=UTC))
+    )
+
+    closed = repository.closed[0]
+    assert closed["ended_at"] == closed["started_at"]
+
+
+async def test_el_cierre_queda_despues_de_la_ultima_muestra():
+    # La FPGA atrasa: su OFF dice una hora anterior a muestras que el
+    # servidor ya guardo. Con la ventana [inicio, fin) quedaban afuera.
+    service, repository, acquisition = build_service()
+    publicado = datetime.now(UTC) - timedelta(seconds=30)
+    await service.apply_signal(SermoSignal(sermo=True, timestamp=publicado))
+    acquisition.last_sample_at = publicado + timedelta(seconds=20)
+
+    await service.apply_signal(
+        SermoSignal(sermo=False, timestamp=publicado + timedelta(seconds=10))
+    )
+
+    ended_at = repository.closed[0]["ended_at"]
+    assert ended_at > acquisition.last_sample_at
+    assert ended_at - acquisition.last_sample_at <= timedelta(milliseconds=1)
+
+
+async def test_un_off_con_hora_valida_se_respeta():
+    service, repository, acquisition = build_service()
+    publicado = datetime.now(UTC) - timedelta(seconds=30)
+    await service.apply_signal(SermoSignal(sermo=True, timestamp=publicado))
+    acquisition.last_sample_at = publicado + timedelta(seconds=5)
+    apagado = publicado + timedelta(seconds=10)
+
+    await service.apply_signal(SermoSignal(sermo=False, timestamp=apagado))
+
+    assert repository.closed[0]["ended_at"] == apagado
+
+
+# --- Antirrebote del OFF ----------------------------------------------------------
+# Una senal que rebota llega como OFF y ON seguidos. Sin antirrebote, cada
+# rebote cerraba la operacion y abria otra con una o ninguna muestra.
+
+DEBOUNCE = 0.1
+
+
+async def test_rebote_retoma_la_misma_operacion():
+    service, repository, acquisition = build_service(end_debounce_seconds=DEBOUNCE)
+    await service.apply_signal(SermoSignal(sermo=True))
+    operation_id = service.get_current_state().operation_id
+
+    for _ in range(10):
+        assert await service.apply_signal(SermoSignal(sermo=False)) is False
+        assert await service.apply_signal(SermoSignal(sermo=True)) is False
+    await asyncio.sleep(DEBOUNCE * 2)
+
+    assert len(repository.opened) == 1
+    assert repository.closed == []
+    state = service.get_current_state()
+    assert state.sermo is True
+    assert state.operation_id == operation_id
+    # Cada OFF corto la toma de datos y cada ON la retomo en la misma operacion.
+    assert acquisition.running is True
+    assert acquisition.started == [operation_id] * 11
+
+
+async def test_off_sostenido_cierra_con_la_hora_del_off():
+    service, repository, acquisition = build_service(end_debounce_seconds=DEBOUNCE)
+    notified = []
+
+    async def listener(state):
+        notified.append(state)
+
+    service.register_listener(listener)
+    await service.apply_signal(SermoSignal(sermo=True))
+    notified.clear()
+    apagado = datetime.now(UTC)
+
+    await service.apply_signal(SermoSignal(sermo=False, timestamp=apagado))
+
+    # La toma de datos se corta en el acto; el cierre espera el plazo.
+    assert acquisition.running is False
+    assert repository.closed == []
+    assert service.get_current_state().sermo is True
+    assert notified == []
+
+    assert await wait_for(lambda: repository.closed, timeout=DEBOUNCE * 20)
+    assert repository.closed[0]["ended_at"] == apagado
+    assert await wait_for(lambda: notified)
+    assert notified[-1].sermo is False
+    assert notified[-1].updated_at == apagado
+
+
+async def test_un_off_repetido_no_corre_el_plazo():
+    service, repository, _ = build_service(end_debounce_seconds=DEBOUNCE * 3)
+    await service.apply_signal(SermoSignal(sermo=True))
+    primero = datetime.now(UTC)
+    await service.apply_signal(SermoSignal(sermo=False, timestamp=primero))
+    inicio = asyncio.get_running_loop().time()
+
+    # QoS 1 y el retenido pueden repetir el mismo OFF durante el plazo.
+    for _ in range(3):
+        await asyncio.sleep(DEBOUNCE)
+        await service.apply_signal(SermoSignal(sermo=False))
+
+    assert await wait_for(lambda: repository.closed, timeout=DEBOUNCE * 20)
+    assert asyncio.get_running_loop().time() - inicio < DEBOUNCE * 5
+    assert repository.closed[0]["ended_at"] == primero
+
+
+async def test_sin_antirrebote_el_off_cierra_en_el_acto():
+    service, repository, _ = build_service(end_debounce_seconds=0)
+    await service.apply_signal(SermoSignal(sermo=True))
+
+    assert await service.apply_signal(SermoSignal(sermo=False)) is True
+    assert len(repository.closed) == 1

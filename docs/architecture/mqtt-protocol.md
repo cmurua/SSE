@@ -45,9 +45,9 @@ Forma completa:
 | Campo | Obligatorio | Descripcion |
 |---|---|---|
 | `sermo` | si | `true` = el reactor opera, `false` = detenido |
-| `timestamp` | no | ISO-8601. Sin offset se interpreta UTC. Si falta, el backend usa su reloj |
+| `timestamp` | no | ISO-8601. Sin offset se interpreta UTC. Si falta, o si es posterior a la recepcion, el backend usa su reloj (ver "Hora de la transicion") |
 | `source` | no | Identificador del publicador. Solo informativo |
-| `operation` | no | Metadatos del ensayo. Solo se usan cuando `sermo = true` |
+| `operation` | no | Metadatos del ensayo. Solo se usan cuando `sermo = true`. Nunca invalidan el mensaje: lo que no es texto se ignora, los caracteres de control se reemplazan por espacios y cada campo se recorta (`name` 200, `operator` 120, `notes` 2000 caracteres) |
 
 ### Forma corta
 
@@ -79,11 +79,35 @@ nombre generado y operador por defecto.
 2. **`sermo: true`** -> abre una fila en `operations` (`ended_at = NULL`) y
    arranca la toma de datos a 1 Hz sobre `reactor_samples`.
 3. **`sermo: false`** -> detiene la toma de datos y despues cierra la
-   operacion, en ese orden.
+   operacion, en ese orden. Con antirrebote: el cierre se confirma recien
+   `SERMO_END_DEBOUNCE_SECONDS` (2 s) despues, y un `sermo: true` que llega
+   antes retoma la misma operacion en vez de abrir otra. La toma de datos se
+   corta igual en el acto, y el cierre queda con la hora del OFF; lo unico
+   que se demora es el aviso (`reactor.state`, el fin del tiempo real). Un
+   OFF repetido durante el plazo no lo corre. Sin antirrebote, una senal que
+   rebota partia el ensayo en muchas operaciones de una o ninguna muestra.
 4. **Sin conexion al broker** -> conserva el ultimo valor conocido y lo marca
    como no confiable (`source_connected: false`). No detiene la toma de datos:
    perder el broker no significa que el reactor se haya detenido.
 5. **Reconexion** con backoff exponencial de 1 s a 30 s.
+
+### Hora de la transicion
+
+El `timestamp` es la hora del reloj de la FPGA, y las muestras llevan la del
+servidor. Para que todas las muestras queden dentro de la ventana
+`[inicio, fin)` de su operacion (que es lo que muestran y exportan los
+historicos):
+
+- una hora **posterior a la recepcion** no se usa: la transicion toma la hora
+  en que llego. Una transicion no puede ocurrir en el futuro, y un ON
+  adelantado hacia empezar la operacion despues de sus propias muestras;
+- el **cierre** nunca queda antes del inicio de la operacion ni de su ultima
+  muestra: si el OFF trae una hora anterior, se cierra justo despues de la
+  ultima muestra. Lo garantiza tambien un `CHECK (ended_at >= started_at)` en
+  la base.
+
+En los dos casos queda un warning en el log: es la senal de que el reloj de
+la FPGA esta desfasado.
 
 ## Configuracion
 

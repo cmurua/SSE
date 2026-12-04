@@ -68,6 +68,14 @@ class AcquisitionService:
         self._pending: deque[AcquiredSample] = deque(maxlen=max_pending_samples)
         self._storage_down = False
         self._dropped = 0
+        # Hora de la ultima muestra leida, de esta operacion o de la anterior.
+        # No se borra al detener: ReactorStateService la necesita despues de
+        # stop() para que el cierre de la operacion no quede antes de una
+        # muestra (ver last_sample_at).
+        self._last_sample_at: datetime | None = None
+        # La ultima operacion que se detuvo. Si start() la vuelve a pedir, es
+        # una toma de datos retomada (ver start()).
+        self._stopped_operation_id: str | None = None
 
     @property
     def running(self) -> bool:
@@ -80,6 +88,17 @@ class AcquisitionService:
     @property
     def samples_written(self) -> int:
         return self._samples
+
+    @property
+    def last_sample_at(self) -> datetime | None:
+        """Hora (reloj del servidor) de la ultima muestra leida, o None.
+
+        Las muestras llevan la hora del servidor, y el cierre de la operacion
+        puede venir con la de la FPGA: si su reloj atrasa, el cierre quedaria
+        antes de las ultimas muestras y la ventana [inicio, fin) de los
+        historicos las dejaria afuera.
+        """
+        return self._last_sample_at
 
     @property
     def pending_samples(self) -> int:
@@ -112,11 +131,19 @@ class AcquisitionService:
             )
             return
 
+        # `read()` recibe segundos desde el inicio de la OPERACION. Una
+        # operacion nueva arranca en 0; una retomada (la misma que se acaba de
+        # detener: el antirrebote de SERMO, o un OFF que no pudo cerrar por la
+        # base) sigue desde el tiempo real transcurrido, no desde 0.
+        offset = 0.0
+        if operation_id == self._stopped_operation_id:
+            offset = max(0.0, (datetime.now(UTC) - started_at).total_seconds())
+
         await self._source.open(operation_id, started_at)
         self._operation_id = operation_id
         self._samples = 0
         self._task = asyncio.create_task(
-            self._read_loop(operation_id), name=f"acquisition-{operation_id}"
+            self._read_loop(operation_id, offset), name=f"acquisition-{operation_id}"
         )
         self._writer = asyncio.create_task(
             self._write_loop(), name=f"acquisition-writer-{operation_id}"
@@ -168,9 +195,13 @@ class AcquisitionService:
                 self._operation_id,
                 self._samples,
             )
+        # Un stop() repetido (un OFF duplicado durante el antirrebote) no
+        # borra cual fue la ultima operacion.
+        if self._operation_id is not None:
+            self._stopped_operation_id = self._operation_id
         self._operation_id = None
 
-    async def _read_loop(self, operation_id: str) -> None:
+    async def _read_loop(self, operation_id: str, offset: float = 0.0) -> None:
         loop = asyncio.get_running_loop()
         # Cadencia por reloj absoluto y no `sleep(interval)` a secas, para que
         # el costo de leer la fuente no haga derivar la frecuencia de muestreo.
@@ -179,9 +210,11 @@ class AcquisitionService:
         read = 0
         try:
             while True:
-                values = await self._source.read(tick * self._interval)
+                values = await self._source.read(offset + tick * self._interval)
                 read += 1
-                self._enqueue(AcquiredSample(operation_id, datetime.now(UTC), values))
+                sample = AcquiredSample(operation_id, datetime.now(UTC), values)
+                self._last_sample_at = sample.timestamp
+                self._enqueue(sample)
                 self._wake_writer.set()
 
                 tick += 1

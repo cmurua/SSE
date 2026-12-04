@@ -11,7 +11,7 @@ import asyncio
 import logging
 
 from app.config.settings import Settings
-from app.db.session import SessionLocal
+from app.db.session import BackgroundSessionLocal
 from app.domains.reactor_data.acquisition import AcquisitionService
 from app.domains.reactor_data.repository import ReactorSampleRepository
 from app.domains.reactor_data.sources.base import SampleSource
@@ -107,18 +107,19 @@ class ReactorRuntime:
 def build_reactor_runtime(settings: Settings) -> ReactorRuntime:
     acquisition = AcquisitionService(
         source=build_sample_source(settings),
-        repository=ReactorSampleRepository(SessionLocal),
+        repository=ReactorSampleRepository(BackgroundSessionLocal),
         interval_seconds=settings.acquisition_interval_seconds,
         retry_max_seconds=settings.db_retry_max_seconds,
         max_pending_samples=settings.acquisition_max_pending_samples,
     )
     state_service = ReactorStateService(
-        repository=OperationLifecycleRepository(SessionLocal),
+        repository=OperationLifecycleRepository(BackgroundSessionLocal),
         acquisition=acquisition,
         default_operator=settings.acquisition_default_operator,
         default_notes=settings.acquisition_default_notes,
         retry_min_seconds=settings.db_retry_min_seconds,
         retry_max_seconds=settings.db_retry_max_seconds,
+        end_debounce_seconds=settings.sermo_end_debounce_seconds,
     )
 
     subscriber = None

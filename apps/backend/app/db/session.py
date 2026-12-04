@@ -19,12 +19,24 @@ settings = get_settings()
 #   connect_timeout: segundos para abrir una conexion nueva.
 #   tcp_user_timeout: ms que un envio puede quedar sin confirmar antes de
 #     dar la conexion por muerta (cubre las conexiones ya abiertas del pool).
-engine = create_engine(
+_CONNECT_ARGS = {"connect_timeout": 5, "tcp_user_timeout": 5000}
+
+engine = create_engine(settings.database_url, pool_pre_ping=True, connect_args=_CONNECT_ARGS)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+# Pool aparte para los procesos de fondo: la toma de datos y las transiciones
+# de SERMO (app/composition.py). Con un solo pool, una rafaga de requests
+# (muchos usuarios, descargas de CSV) lo agotaba y las muestras dejaban de
+# guardarse hasta que se liberara. Cada proceso usa una conexion por vez:
+# dos alcanzan, y el resto es margen para un INSERT que tarda.
+background_engine = create_engine(
     settings.database_url,
     pool_pre_ping=True,
-    connect_args={"connect_timeout": 5, "tcp_user_timeout": 5000},
+    pool_size=2,
+    max_overflow=2,
+    connect_args=_CONNECT_ARGS,
 )
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+BackgroundSessionLocal = sessionmaker(bind=background_engine, autoflush=False, autocommit=False)
 
 
 def get_db() -> Generator[Session, None, None]:

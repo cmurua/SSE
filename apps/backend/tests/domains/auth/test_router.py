@@ -28,6 +28,7 @@ from app.domains.audit.repository import AuditRepository
 from app.domains.auth.cas import CasIdentity
 from app.domains.auth.dependencies import get_ticket_validator
 from app.domains.auth.models import UserSession
+from app.domains.auth.router import LOGOUT_REQUEST_MAX_BYTES
 from app.domains.auth.service import hash_secret
 from app.main import app
 from tests.domains.auth.test_cas_validator import logout_request
@@ -151,10 +152,22 @@ SESSION_REQUIRED_BODY = {"detail": "Sesión inexistente o vencida", "code": "ses
 SESSION_IDLE_BODY = {"detail": "Sesión cerrada por inactividad", "code": "session_idle"}
 
 
+# La cookie que deja GET /login (con la ruta `/`): /validate solo acepta el
+# ticket de un login que empezo en este navegador.
+LOGIN_STARTED = {RETURN_TO_COOKIE: quote("/", safe="")}
+
+
+def validate(client: TestClient, ticket: str, **cookies: str) -> httpx.Response:
+    """La vuelta de CAS a /validate en un navegador que paso por /login."""
+    return client.get(
+        VALIDATE, params={"ticket": ticket}, headers=cookie_header(**LOGIN_STARTED, **cookies)
+    )
+
+
 def login_with(client: TestClient, tickets: dict, ticket: str = "ST-1", **cookies: str) -> str:
     """Pasa por /validate con un ticket valido y devuelve la cookie de sesion."""
     tickets[ticket] = JPEREZ
-    response = client.get(VALIDATE, params={"ticket": ticket}, headers=cookie_header(**cookies))
+    response = validate(client, ticket, **cookies)
     assert response.status_code == 302
     return set_cookies(response)[SESSION_COOKIE].value
 
@@ -307,7 +320,7 @@ def test_validate_borra_la_cookie_de_la_ruta_de_vuelta(client: TestClient, ticke
 def test_validate_sin_https_la_cookie_de_sesion_no_es_secure(client: TestClient, tickets: dict):
     tickets["ST-1"] = JPEREZ
 
-    response = client.get(VALIDATE, params={"ticket": "ST-1"})
+    response = validate(client, "ST-1")
 
     assert not set_cookies(response)[SESSION_COOKIE]["secure"]
 
@@ -327,12 +340,37 @@ def test_la_ruta_de_vuelta_sobrevive_el_viaje_por_cas(client: TestClient, ticket
     assert httpx.URL(response.headers["location"]) == httpx.URL(to)
 
 
-def test_validate_sin_ruta_de_vuelta_va_a_la_raiz(client: TestClient, tickets: dict):
+def test_validate_con_la_ruta_raiz_va_a_la_raiz(client: TestClient, tickets: dict):
     tickets["ST-1"] = JPEREZ
 
-    response = client.get(VALIDATE, params={"ticket": "ST-1"})
+    response = validate(client, "ST-1")
 
     assert response.headers["location"] == "/"
+
+
+@pytest.mark.parametrize("cookies", [{}, {RETURN_TO_COOKIE: ""}])
+def test_validate_sin_login_iniciado_en_el_navegador_no_usa_el_ticket(
+    client: TestClient, tickets: dict, db_session: Session, cookies: dict
+):
+    # CSRF de login: un link a /validate con el ticket de otra persona
+    # dejaba a quien lo abria adentro con la cuenta ajena, y le cerraba la
+    # suya. Sin la cookie de /login, el ticket ni se consulta a CAS.
+    tickets["ST-ajeno"] = JPEREZ
+    previous = login_with(client, tickets, "ST-1")
+
+    response = client.get(
+        VALIDATE,
+        params={"ticket": "ST-ajeno"},
+        headers=cookie_header(**cookies, **{SESSION_COOKIE: previous}),
+    )
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "/login?error=cas_rejected"
+    assert SESSION_COOKIE not in set_cookies(response)
+    # La sesion del navegador sigue, el ticket no se uso y no se audito.
+    assert [row.id for row in sessions(db_session)] == [hash_secret(previous)]
+    assert "ST-ajeno" in tickets
+    assert [entry[2:4] for entry in audit_entries(db_session)] == [("login", "success")]
 
 
 def test_validate_vuelve_a_sanear_la_ruta_de_la_cookie(client: TestClient, tickets: dict):
@@ -360,7 +398,7 @@ def test_validate_reemplaza_la_sesion_anterior_del_navegador(
 def test_ticket_rechazado_vuelve_al_login_con_error(
     client: TestClient, db_session: Session
 ):
-    response = client.get(VALIDATE, params={"ticket": "ST-desconocido"})
+    response = validate(client, "ST-desconocido")
 
     assert response.status_code == 302
     assert response.headers["location"] == "/login?error=cas_rejected"
@@ -371,7 +409,7 @@ def test_ticket_rechazado_vuelve_al_login_con_error(
 def test_ticket_reutilizado_vuelve_al_login_con_error(client: TestClient, tickets: dict):
     login_with(client, tickets, "ST-1")
 
-    response = client.get(VALIDATE, params={"ticket": "ST-1"})
+    response = validate(client, "ST-1")
 
     assert response.headers["location"] == "/login?error=cas_rejected"
 
@@ -381,7 +419,7 @@ def test_cas_caido_vuelve_al_login_con_error(
 ):
     tickets["ST-1"] = CasUnavailableError("timeout")
 
-    response = client.get(VALIDATE, params={"ticket": "ST-1"})
+    response = validate(client, "ST-1")
 
     assert response.status_code == 302
     assert response.headers["location"] == "/login?error=cas_unavailable"
@@ -646,6 +684,42 @@ def test_logout_no_cierra_las_sesiones_de_otros(
     assert [row.id for row in sessions(db_session)] == [hash_secret(otra)]
 
 
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+def test_un_logout_que_viene_de_otro_sitio_no_cierra_la_sesion(
+    client: TestClient, tickets: dict, db_session: Session, site: str
+):
+    # CSRF de logout: un link o una redireccion desde otra pagina (incluida
+    # la de otro sistema de la UNC) cerraba la sesion y la de CAS.
+    raw = login_with(client, tickets)
+
+    response = client.get(
+        LOGOUT, headers={**cookie_header(**{SESSION_COOKIE: raw}), "Sec-Fetch-Site": site}
+    )
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "/"
+    assert SESSION_COOKIE not in set_cookies(response)
+    assert len(sessions(db_session)) == 1
+    assert [entry[2] for entry in audit_entries(db_session)] == ["login"]
+
+
+@pytest.mark.parametrize("site", ["same-origin", "none", None])
+def test_un_logout_del_propio_sse_o_tipeado_cierra_la_sesion(
+    client: TestClient, tickets: dict, db_session: Session, site: str | None
+):
+    # `same-origin`: el boton del SPA. `none`: la URL tipeada. Sin el header:
+    # curl o un navegador que no lo manda.
+    raw = login_with(client, tickets)
+    headers = cookie_header(**{SESSION_COOKIE: raw})
+    if site is not None:
+        headers["Sec-Fetch-Site"] = site
+
+    response = client.get(LOGOUT, headers=headers)
+
+    assert response.headers["location"].startswith(f"{CAS_URL}/logout")
+    assert sessions(db_session) == []
+
+
 # --- POST /validate (Single Logout) ---------------------------------------------
 
 
@@ -729,6 +803,32 @@ def test_un_cuerpo_con_demasiados_campos_responde_202(client: TestClient):
     assert response.status_code == 202
 
 
+def test_un_cuerpo_demasiado_grande_responde_413_sin_leerlo_entero(
+    client: TestClient, tickets: dict, db_session: Session
+):
+    # El endpoint es publico: sin tope, el cuerpo entero se cargaba en
+    # memoria antes de mirarlo.
+    login_with(client, tickets, "ST-1")
+    form = single_logout_form("ST-1")
+    form["relleno"] = "x" * (LOGOUT_REQUEST_MAX_BYTES + 1)
+
+    response = client.post(VALIDATE, data=form)
+
+    assert response.status_code == 413
+    assert len(sessions(db_session)) == 1
+
+
+def test_un_cuerpo_grande_sin_content_length_tambien_se_corta(client: TestClient):
+    # En chunks, sin Content-Length: el tope se controla mientras se lee.
+    def body():
+        for _ in range(LOGOUT_REQUEST_MAX_BYTES // 1024 + 10):
+            yield b"x" * 1024
+
+    response = client.post(VALIDATE, content=body())
+
+    assert response.status_code == 413
+
+
 @pytest.mark.parametrize("slo_enabled", [False])
 def test_con_el_single_logout_deshabilitado_responde_202_sin_borrar(
     client: TestClient, tickets: dict, db_session: Session
@@ -785,7 +885,7 @@ def test_un_login_exitoso_queda_auditado(
 
 
 def test_un_ticket_rechazado_queda_auditado(client: TestClient, db_session: Session):
-    client.get(VALIDATE, params={"ticket": "ST-desconocido"})
+    validate(client, "ST-desconocido")
 
     assert audit_entries(db_session) == [(None, IP, "login", "failure", "invalid_ticket")]
 
@@ -793,7 +893,7 @@ def test_un_ticket_rechazado_queda_auditado(client: TestClient, db_session: Sess
 def test_cas_caido_queda_auditado(client: TestClient, tickets: dict, db_session: Session):
     tickets["ST-1"] = CasUnavailableError("timeout")
 
-    client.get(VALIDATE, params={"ticket": "ST-1"})
+    validate(client, "ST-1")
 
     assert audit_entries(db_session) == [(None, IP, "login", "failure", "cas_unavailable")]
 

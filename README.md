@@ -184,7 +184,10 @@ Tests del mock: `docker compose run --rm --no-deps cas-mock pytest`.
   `mkdir -p ~/.docker/cli-plugins && ln -s "$(which docker-compose)" ~/.docker/cli-plugins/docker-compose`.
 - **Cambios en dependencias**: el codigo se toma por bind mount, pero las
   dependencias viven en la imagen. Tras tocar `apps/backend/pyproject.toml` o
-  `apps/frontend/package.json` hay que reconstruir. En el frontend, ademas,
+  `apps/frontend/package.json` hay que reconstruir. Las versiones de Python
+  estan fijas en `apps/backend/requirements.lock` (y en
+  `infra/cas-mock/requirements.lock`): al cambiar `pyproject.toml`, regenerar
+  el lock como dice su encabezado. En el frontend, ademas,
   `node_modules` es un volumen anonimo y hay que renovarlo:
   `docker compose up -d --build -V frontend`.
 - **Puertos ocupados**: cambiar `POSTGRES_PORT`, `BACKEND_PORT`,
@@ -194,6 +197,11 @@ Tests del mock: `docker compose run --rm --no-deps cas-mock pytest`.
   `CAS_URL` en `apps/backend/.env`. Si se cambia `FRONTEND_PORT`, cambiar
   tambien `CAS_SERVICE_URL`: el login vuelve a esa URL y los WebSocket solo
   aceptan ese origen.
+- **Entrar desde otra maquina** (p. ej. un celular en la misma red): los
+  puertos se publican solo en `127.0.0.1`. `SSE_BIND_ADDRESS=0.0.0.0` en el
+  `.env` de la raiz los abre a toda la red, incluidos la base (con la clave
+  de ejemplo), el broker anonimo y el mock de CAS: usarlo solo en una red de
+  confianza.
 - **Backend fuera de Docker** (venv local, ver `apps/backend/README.md`): en
   `apps/backend/.env` el host de `DATABASE_URL` debe pasar de `db` (nombre del
   servicio en la red de Compose) a `localhost`, y `CAS_INTERNAL_URL` de

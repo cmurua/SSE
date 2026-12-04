@@ -80,7 +80,8 @@
       "csvHint": "Downloads a CSV of the chosen window, with every sample.",
       "errors": {
         "png": "The chart could not be exported.",
-        "csv": "The table could not be downloaded."
+        "csv": "The table could not be downloaded.",
+        "csvBusy": "You already have table downloads in progress. Wait for them to finish and try again."
       },
       "image": {
         "title": "Operation {{id}} · {{name}}",

@@ -5,8 +5,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IDownload } from "@/components/icons";
+import { exportFailure, type ExportFailure, type ExportKind } from "../services/exportFailure";
 
-export type ExportKind = "png" | "csv";
+export type { ExportFailure, ExportKind };
 
 export interface ExportButtonsProps {
   /** Genera y descarga el PNG del grafico visible. */
@@ -19,7 +20,7 @@ export interface ExportButtonsProps {
 
 export function ExportButtons({ onExportPng, onExportCsv, pngAvailable }: ExportButtonsProps) {
   const [busy, setBusy] = useState<ExportKind | null>(null);
-  const [failed, setFailed] = useState<ExportKind | null>(null);
+  const [failed, setFailed] = useState<ExportFailure | null>(null);
 
   async function run(kind: ExportKind, action: () => Promise<void>) {
     setBusy(kind);
@@ -28,7 +29,7 @@ export function ExportButtons({ onExportPng, onExportCsv, pngAvailable }: Export
       await action();
     } catch (error) {
       console.error(`No se pudo exportar (${kind})`, error);
-      setFailed(kind);
+      setFailed(exportFailure(kind, error));
     } finally {
       setBusy(null);
     }
@@ -49,7 +50,7 @@ export interface ExportButtonsViewProps {
   /** La exportacion en curso: se deshabilitan los dos botones. */
   busy: ExportKind | null;
   /** La ultima que fallo, para avisarlo. */
-  failed: ExportKind | null;
+  failed: ExportFailure | null;
   pngAvailable: boolean;
   onPng: () => void;
   onCsv?: () => void;

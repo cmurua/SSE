@@ -13,12 +13,15 @@ en la base, el reparto y la red: es una cota superior de "desde el INSERT".
 Requisitos: el backend levantado y el reactor operando (scripts/mqtt/fpga.py
 start); si no, el servidor cierra con 4409 y el script lo informa.
 
-Se autentica como el navegador: abre una sesion de desarrollo
-(scripts/dev/dev_session.py) y manda su cookie y el header Origin del SSE en
-cada handshake. Los WebSocket no cuentan como actividad (ADR 0007): como el
-SPA mientras se mira Tiempo Real, el script avisa actividad con
-POST /auth/activity cada minuto. Si no, una medicion de varias filas, que
-dura mas de SESSION_IDLE_MINUTES, terminaria cortada con 1008 `session_idle`.
+Se autentica como el navegador: abre una sesion de desarrollo por cliente
+(scripts/dev/dev_session.py), como si cada uno fuera una persona, y manda su
+cookie y el header Origin del SSE en cada handshake. Una sola sesion no
+alcanza: el backend acepta hasta WS_MAX_CONNECTIONS_PER_SESSION conexiones
+por sesion (20) y cierra las demas con 1013. Los WebSocket no cuentan como
+actividad (ADR 0007): como el SPA mientras se mira Tiempo Real, el script
+avisa actividad de cada sesion con POST /auth/activity cada minuto. Si no,
+una medicion de varias filas, que dura mas de SESSION_IDLE_MINUTES,
+terminaria cortada con 1008 `session_idle`.
 
 Supone que el reloj de este proceso y el del backend son el mismo: corre en el
 contenedor del backend, en la misma maquina. Medir desde otra maquina exige
@@ -59,24 +62,26 @@ def http_base_url(ws_base_url: str) -> str:
     return "http://" + ws_base_url.removeprefix("ws://")
 
 
-def activity_sender(api_url: str, cookie: str) -> Callable[[], None]:
-    """POST /auth/activity con la cookie y X-Client-Ajax, como el SPA.
+def activity_sender(api_url: str, cookies: list[str]) -> Callable[[], None]:
+    """POST /auth/activity de cada sesion, con X-Client-Ajax, como el SPA.
 
     Una falla se informa y no corta la medicion: si la sesion vence, los
     WebSocket cierran con 1008 y la fila lo muestra.
     """
 
     def send() -> None:
-        request = urllib.request.Request(
-            f"{api_url}/auth/activity",
-            method="POST",
-            headers={"Cookie": cookie, "X-Client-Ajax": "1"},
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=5):
-                pass
-        except (urllib.error.URLError, TimeoutError) as error:
-            print(f"No se pudo avisar actividad: {error}", file=sys.stderr)
+        for cookie in cookies:
+            request = urllib.request.Request(
+                f"{api_url}/auth/activity",
+                method="POST",
+                headers={"Cookie": cookie, "X-Client-Ajax": "1"},
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=5):
+                    pass
+            except (urllib.error.URLError, TimeoutError) as error:
+                print(f"No se pudo avisar actividad: {error}", file=sys.stderr)
+                return
 
     return send
 
@@ -164,7 +169,7 @@ def percentile(values: list[float], q: float) -> float:
 
 async def measure(
     base_url: str,
-    handshake: dict,
+    handshakes: list[dict],
     clients: int,
     seconds: int,
     variables: list[str],
@@ -174,8 +179,10 @@ async def measure(
     barrier = Barrier(clients)
     results = [ClientResult() for _ in range(clients)]
     keep_alive = asyncio.create_task(keep_session_alive(send_activity))
+    # Cliente i con la sesion i: ninguna sesion pasa del tope de conexiones.
     tasks = [
-        asyncio.create_task(run_client(url, handshake, variables, barrier, r)) for r in results
+        asyncio.create_task(run_client(url, handshakes[i], variables, barrier, r))
+        for i, r in enumerate(results)
     ]
 
     try:
@@ -230,21 +237,23 @@ def main() -> int:
     from app.config.settings import get_settings
 
     settings = get_settings()
-    cookie = create_dev_session("perf-realtime-latency", hours=2)
-    cookie_header = f"{settings.session_cookie_name}={cookie}"
+    cookie_headers = [
+        f"{settings.session_cookie_name}={create_dev_session(f'perf-realtime-latency-{i}', 2)}"
+        for i in range(max(counts))
+    ]
     # Lo que manda un navegador en el SPA: sin el Origin del SSE, el backend
     # rechaza el handshake (Cross-Site WebSocket Hijacking).
-    handshake = {
-        "origin": settings.allowed_origin,
-        "additional_headers": {"Cookie": cookie_header},
-    }
-    send_activity = activity_sender(http_base_url(args.base_url), cookie_header)
+    handshakes = [
+        {"origin": settings.allowed_origin, "additional_headers": {"Cookie": cookie}}
+        for cookie in cookie_headers
+    ]
+    send_activity = activity_sender(http_base_url(args.base_url), cookie_headers)
 
     rows = []
     for count in counts:
         print(f"Midiendo con {count} cliente(s) durante {args.seconds} s...", file=sys.stderr)
         results = asyncio.run(
-            measure(args.base_url, handshake, count, args.seconds, variables, send_activity)
+            measure(args.base_url, handshakes, count, args.seconds, variables, send_activity)
         )
         rows.append(report(count, results))
         if 4409 in rows[-1]["close_codes"]:

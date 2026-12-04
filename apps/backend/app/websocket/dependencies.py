@@ -46,6 +46,7 @@ from app.websocket.events import WSCloseCode
 logger = logging.getLogger(__name__)
 
 ORIGIN_NOT_ALLOWED_REASON = "Origen no permitido"
+TOO_MANY_CONNECTIONS_REASON = "Demasiadas conexiones abiertas con esta sesion"
 
 # Minimo entre dos consultas del vigilante. Justo en el limite de
 # inactividad la sesion todavia vale (ver AuthService.resolve), asi que al
@@ -156,6 +157,15 @@ async def get_current_user_ws(
         user, deadline = await anyio.to_thread.run_sync(resolve)
     except SessionRequiredError as exc:
         raise _reject(_close_reason(exc)) from None
+
+    # Cada conexion es un vigilante y un lugar en el reparto de cada muestra:
+    # sin tope, una sesion podia abrir cientos. 1013 y no 1008: la sesion
+    # sigue valiendo, y el cliente reintenta con backoff hasta que se libere
+    # un lugar (p. ej. al cerrar otra pestana).
+    if sessions.open_count(user.session_id) >= settings.ws_max_connections_per_session:
+        raise WebSocketException(
+            code=WSCloseCode.TRY_AGAIN_LATER, reason=TOO_MANY_CONNECTIONS_REASON
+        )
 
     # Carrera aceptada: un logout que llega mientras corre resolve() (unos
     # milisegundos) no encuentra esta conexion en el registro. La cierra

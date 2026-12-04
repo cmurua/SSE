@@ -7,14 +7,20 @@ from __future__ import annotations
 import csv
 import io
 import json
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event, select
+from sqlalchemy import event, insert, select
 
 from app.domains.audit.models import AuditLog
+from app.domains.exports.limits import ConcurrentExportLimiter
+from app.domains.exports.router import get_export_limiter
 from app.domains.historicals.csv_export import BOM
+from app.domains.historicals.repository import SampleRepository
+from app.domains.reactor_data.models import ReactorSample
 from app.domains.reactor_data.variable_catalog import REACTOR_VARIABLES
+from app.main import app
 from tests.domains.historicals.test_operation_detail import (
     DETAIL_URL,
     OPERATION_ID,
@@ -173,23 +179,99 @@ def test_resolucion_completa_sin_reducir_puntos(client, db_session):
     assert [number(row[1]) for row in rows] == [float(i) for i in range(10_800)]
 
 
-def test_lee_la_base_con_un_cursor_del_lado_del_servidor(client, db_session, minuto):  # noqa: F811
-    # Streaming de verdad: la consulta de las muestras pide `stream_results`
-    # (cursor con nombre en psycopg 3), no un fetchall de la ventana entera.
-    streamed = []
+def test_lee_por_tandas_y_suelta_la_conexion_entre_tandas(db_session, minuto):  # noqa: F811
+    # Con un cursor abierto durante todo el envio, cada descarga retenia una
+    # conexion del pool hasta el final: unos pocos clientes lentos dejaban a
+    # la API sin conexiones. Ahora cada tanda es una consulta corta, y
+    # mientras el cliente consume una tanda no hay transaccion abierta.
+    queries = []
 
     def record(conn, cursor, statement, parameters, context, executemany):
         if "FROM reactor_samples" in statement:
-            streamed.append(context.execution_options.get("stream_results", False))
+            queries.append(statement)
 
     engine = db_session.get_bind().engine
     event.listen(engine, "before_cursor_execute", record)
     try:
-        get_csv(client, variables="POTM4")
+        rows = SampleRepository(db_session).stream_window(
+            OPERATION_ID,
+            ["POTM4"],
+            STARTED_AT,
+            STARTED_AT + timedelta(minutes=1),
+            batch_size=7,
+        )
+        values = []
+        for _timestamp, value in rows:
+            assert not db_session.in_transaction()
+            values.append(value)
     finally:
         event.remove(engine, "before_cursor_execute", record)
 
-    assert streamed == [True]
+    assert values == [10.0 * i for i in range(60)]
+    # 8 tandas llenas de 7 y una de 4.
+    assert len(queries) == 9
+    assert all("LIMIT" in query for query in queries)
+
+
+def test_las_tandas_no_pierden_ni_repiten_muestras_con_la_misma_hora(db_session):
+    # El orden es (timestamp, id): dos muestras con la misma hora en el borde
+    # de una tanda no se pierden ni se repiten.
+    add_operation(db_session, OPERATION_ID, STARTED_AT, minutes=1)
+    db_session.execute(
+        insert(ReactorSample),
+        [
+            {"operation_id": OPERATION_ID, "timestamp": STARTED_AT + timedelta(seconds=i // 3),
+             "potm4": float(i)}
+            for i in range(12)
+        ],
+    )
+    rows = list(
+        SampleRepository(db_session).stream_window(
+            OPERATION_ID, ["POTM4"], STARTED_AT, STARTED_AT + timedelta(minutes=1), batch_size=2
+        )
+    )
+    assert [value for _, value in rows] == [float(i) for i in range(12)]
+
+
+# --- Descargas simultaneas ------------------------------------------------------
+
+
+@pytest.fixture
+def limiter():
+    limiter = ConcurrentExportLimiter(max_per_user=1)
+    app.dependency_overrides[get_export_limiter] = lambda: limiter
+    yield limiter
+    app.dependency_overrides.pop(get_export_limiter, None)
+
+
+def test_pasado_el_tope_de_descargas_en_curso_devuelve_429(client, minuto, limiter):  # noqa: F811
+    release = limiter.acquire("jperez")  # una descarga en curso
+
+    response = client.get(CSV_URL, headers=session_headers())
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "5"
+    # El tope es por usuario: otro puede descargar.
+    assert client.get(CSV_URL, headers=session_headers("otro")).status_code == 200
+
+    release()
+    assert client.get(CSV_URL, headers=session_headers()).status_code == 200
+
+
+def test_el_cupo_se_devuelve_al_terminar_y_tras_un_error(client, minuto, limiter):  # noqa: F811
+    assert client.get(CSV_URL, headers=session_headers()).status_code == 200
+    assert limiter.in_progress("jperez") == 0
+
+    response = client.get(
+        CSV_URL.replace(OPERATION_ID, "OP-NO-EXISTE"), headers=session_headers()
+    )
+    assert response.status_code == 404
+    assert limiter.in_progress("jperez") == 0
+
+
+def test_un_429_no_queda_en_la_auditoria(client, db_session, minuto, limiter):  # noqa: F811
+    limiter.acquire("jperez")
+    assert client.get(CSV_URL, headers=session_headers()).status_code == 429
+    assert db_session.scalars(select(AuditLog)).all() == []
 
 
 # --- Auditoria (RNF03) --------------------------------------------------------

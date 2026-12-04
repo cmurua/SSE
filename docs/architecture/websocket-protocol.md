@@ -54,7 +54,7 @@ rechazada no recibe ningun dato, solo el cierre.
 | Codigo | Significado | Que hace el cliente |
 |---|---|---|
 | `1008` | Sin sesion, sesion vencida o revocada (logout, Single Logout), u origen no permitido. En el handshake o con la conexion abierta | No reintentar: volver al login (`GET /api/v1/auth/login?to=<ruta actual>`). Con motivo `session_idle`, el cierre por inactividad: ver abajo |
-| `1013` | El cliente no consumia los mensajes a tiempo | Reconectar con backoff |
+| `1013` | El cliente no consumia los mensajes a tiempo, o la sesion ya tiene `WS_MAX_CONNECTIONS_PER_SESSION` (20) conexiones abiertas. En el handshake o con la conexion abierta | Reconectar con backoff |
 | `4409` | Solo `realtime.samples`: el reactor no opera. Al conectarse con SERMO apagado, o al terminar la operacion | No reintentar en loop: esperar a que `reactor.state` informe `sermo: true` y reconectar |
 | `1006` | Corte sin cierre (red, servidor caido) | Reconectar con backoff |
 
