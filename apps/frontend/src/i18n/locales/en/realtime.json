@@ -40,7 +40,11 @@
   "scroll": {
     "label": "Scroll the chart through time",
     "valueText": "from {{from}} to {{to}}",
-    "nothingMore": "There is no more stored data than what is shown."
+    "nothingMore": "There is no more stored data than what is shown.",
+    "backToLive": "Back to live",
+    "viewingUntil": "Showing up to {{time}}",
+    "live": "Live",
+    "pausedHint": "Paused. Press to go back to live."
   },
   "statsWindow": "Min, average and max over the last 5 minutes"
 }

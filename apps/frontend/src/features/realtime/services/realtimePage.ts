@@ -1,6 +1,9 @@
 // Logica de RealtimePage sin React. Aparte del componente para poder
 // probarla sin renderizar y para que la pagina solo exporte componentes
 // (Fast Refresh de Vite).
+import type { TFunction } from "i18next";
+import type { ChartMode } from "@/components/charts/types";
+import { formatTime } from "@/features/operation-viewer/services/instantValues";
 import type { ExportWindow } from "@/features/operation-viewer/services/exportFileName";
 import { parseTimestamp } from "@/features/operation-viewer/services/samples";
 import type { ReactorView } from "@/store/reactorStateStore";
@@ -73,4 +76,14 @@ export function countsAsLiveViewing({
   freshness: DataFreshness;
 }): boolean {
   return visibility === "visible" && screen === "available" && freshness === "live";
+}
+
+/** Titulo del grafico en vivo: el modo, y con la vista detenida (tarea 8.3)
+ *  hasta que hora se esta viendo, para que el grafico quieto no se confunda
+ *  con un corte de datos. `pausedAt` = borde derecho de la vista detenida,
+ *  null siguiendo el vivo. */
+export function liveChartTitle(t: TFunction, mode: ChartMode, pausedAt: number | null): string {
+  const title = t(`common:viewer.mode.${mode}`);
+  if (pausedAt === null) return title;
+  return `${title} · ${t("realtime:scroll.viewingUntil", { time: formatTime(pausedAt) })}`;
 }

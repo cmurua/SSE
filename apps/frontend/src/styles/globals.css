@@ -378,6 +378,28 @@ input[type="range"] {
   outline: none;
   box-shadow: 0 0 0 4px var(--focus-ring);
 }
+.live-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  transition: background 0.15s, color 0.15s;
+}
+.live-toggle.is-live {
+  color: var(--good);
+  cursor: default;
+}
+.live-toggle.is-paused {
+  color: var(--muted);
+}
+.live-toggle.is-paused:hover {
+  background: var(--bg);
+  color: var(--ink);
+}
 .live-scroll.is-disabled .live-scroll-thumb {
   background: var(--line-2);
   cursor: default;

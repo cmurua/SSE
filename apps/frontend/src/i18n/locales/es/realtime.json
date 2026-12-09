@@ -40,7 +40,11 @@
   "scroll": {
     "label": "Desplazar el gráfico en el tiempo",
     "valueText": "de {{from}} a {{to}}",
-    "nothingMore": "No hay más datos guardados que los que se ven."
+    "nothingMore": "No hay más datos guardados que los que se ven.",
+    "backToLive": "Volver al vivo",
+    "viewingUntil": "Viendo hasta {{time}}",
+    "live": "En vivo",
+    "pausedHint": "Detenido. Tocar para volver al vivo."
   },
   "statsWindow": "Mín, promedio y máx de los últimos 5 minutos"
 }

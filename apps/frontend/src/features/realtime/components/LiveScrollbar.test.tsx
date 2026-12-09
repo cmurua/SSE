@@ -50,10 +50,45 @@ describe("LiveScrollbar", () => {
   it("con 5 min (o pocos datos) queda deshabilitada y lo explica", () => {
     const html = render(FOLLOW_LIVE, 300 * S);
     expect(html).toContain('title="No hay más datos guardados que los que se ven."');
-    expect(html).toContain("live-scroll flex-1 is-disabled");
+    expect(html).toMatch(/class="live-scroll [^"]*is-disabled"/);
     const tag = slider(html);
     expect(tag).toContain('aria-disabled="true"');
     expect(tag).toContain('tabindex="-1"');
     expect(tag).toContain("width:100%");
+  });
+});
+
+describe("En vivo / volver al vivo (tarea 8.3)", () => {
+  const toggle = (html: string) => html.match(/<button[^>]*data-live-toggle[^>]*>.*?<\/button>/)?.[0] ?? "";
+  const paused: LiveView = { follow: false, endAt: T0 + 200 * S };
+
+  it("siguiendo el vivo dice En vivo con el punto verde, y no hace nada", () => {
+    const tag = toggle(render(FOLLOW_LIVE, 60 * S));
+    expect(tag).toContain("En vivo");
+    expect(tag).toContain("is-live");
+    expect(tag).toContain("bg-good pulse-dot");
+    expect(tag).toContain('aria-disabled="true"');
+    expect(tag).not.toContain("title=");
+  });
+
+  it("detenida sigue en el mismo lugar, con el punto gris, y se puede tocar para volver", () => {
+    const tag = toggle(render(paused, 60 * S));
+    expect(tag).toContain("En vivo");
+    expect(tag).toContain("is-paused");
+    expect(tag).toContain("bg-band");
+    expect(tag).not.toContain("aria-disabled");
+    expect(tag).toContain('title="Volver al vivo"');
+    // El lector de pantalla escucha que esta detenida y que hace.
+    expect(tag).toContain('<span class="sr-only"> Detenido. Tocar para volver al vivo.</span>');
+  });
+
+  it("al volver al vivo (lo que hace el control) la manija vuelve a la derecha", () => {
+    const html = render(FOLLOW_LIVE, 60 * S);
+    expect(toggle(html)).toContain("is-live");
+    expect(slider(html)).toContain(`aria-valuenow="${FULL.end}"`);
+  });
+
+  it("sin nada para recorrer la vista sigue el vivo", () => {
+    expect(toggle(render(paused, 300 * S))).toContain("is-live");
   });
 });
