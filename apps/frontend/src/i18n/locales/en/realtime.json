@@ -37,5 +37,10 @@
     "seconds": "{{value}} s",
     "minutes": "{{value}} min"
   },
+  "scroll": {
+    "label": "Scroll the chart through time",
+    "valueText": "from {{from}} to {{to}}",
+    "nothingMore": "There is no more stored data than what is shown."
+  },
   "statsWindow": "Min, average and max over the last 5 minutes"
 }
