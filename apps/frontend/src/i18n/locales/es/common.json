@@ -104,7 +104,17 @@
     "xyNeedsTwo": "Elija 2 variables para ver una en función de la otra.",
     "axisX": "eje X",
     "axisY": "eje Y",
-    "ariaXY": "Gráfico de {{y}} en función de {{x}}"
+    "ariaXY": "Gráfico de {{y}} en función de {{x}}",
+    "marker": {
+      "hint": "Clic o flechas ← → para leer el valor de un punto; Esc lo borra",
+      "x": "X: {{value}}",
+      "y": "Y: {{value}}",
+      "time": "Hora: {{time}}",
+      "xyTitle": "{{y}} en función de {{x}}",
+      "announceTime": "{{name}}: {{value}} a las {{time}}",
+      "announceXY": "{{x}}: {{xValue}}; {{y}}: {{yValue}}; a las {{time}}",
+      "cleared": "Punto borrado"
+    }
   },
   "photos": {
     "controlRoom": {

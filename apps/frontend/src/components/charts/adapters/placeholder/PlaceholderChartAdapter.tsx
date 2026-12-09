@@ -5,10 +5,17 @@
 // Los calculos (escalas, marcas, trazados) estan en geometry.ts; aca solo se
 // dibuja. Los colores salen de clases de globals.css (chart-*, series-*), que
 // usan los tokens: no hay colores en este archivo.
+//
+// Punto marcado (tarea 8.4): con `onMarkerChange`, un clic en el area de
+// dibujo marca la muestra mas cercana; las flechas lo mueven y Esc lo borra.
+// Se dibuja dentro del <svg>, asi el PNG lo incluye sin tocar svgImage.ts. El
+// valor se anuncia en una region aria-live, fuera del <svg>.
 import {
   forwardRef,
   useEffect,
   type ForwardedRef,
+  type KeyboardEvent,
+  type MouseEvent,
   useId,
   useImperativeHandle,
   useRef,
@@ -16,17 +23,30 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { formatTime, formatValue } from "../../format";
 import { seriesAt } from "../../series";
 import { svgChartToPng, type ImageLegendItem, type ImagePalette } from "../../svgImage";
 import {
   ChartImageUnavailableError,
+  isTimeMarker,
   type ChartHandle,
+  type ChartMarker,
   type ChartRendererProps,
   type ChartVariable,
 } from "../../types";
 import {
   computeTimeChart,
   computeXYChart,
+  hitsMarker,
+  MARKER_LABEL,
+  markerLabelPosition,
+  markerLabelSize,
+  nearestTimeSample,
+  nearestXYPair,
+  placeTimeMarker,
+  placeXYMarker,
+  stepTimeMarker,
+  stepXYMarker,
   type TimeChartLayout,
   type XYChartLayout,
   type YAxisLayout,
@@ -58,17 +78,39 @@ function useElementWidth() {
 }
 
 function PlaceholderChart(
-  { variables, data, mode, title, height = DEFAULT_HEIGHT, timeWindowMs, timeDomain }: ChartRendererProps,
+  {
+    variables,
+    data,
+    mode,
+    title,
+    height = DEFAULT_HEIGHT,
+    timeWindowMs,
+    timeDomain,
+    marker = null,
+    onMarkerChange,
+  }: ChartRendererProps,
   handleRef: ForwardedRef<ChartHandle>,
 ) {
   const { t } = useTranslation("common");
   const [ref, width] = useElementWidth();
+  // Si el ultimo cambio del punto fue borrarlo desde el grafico (clic o
+  // Esc): se anuncia, para que con lector de pantalla se sepa que paso.
+  const [cleared, setCleared] = useState(false);
   const shown = variables.slice(0, 2);
 
   // `chart` es el SVG, o null si hay que mostrar un mensaje en su lugar.
   let chart: ReactNode = null;
   let message: ReactNode = null;
   let axisLabels: string[] = [];
+  // Lo que se anuncia del punto marcado (region aria-live).
+  let announcement = "";
+
+  /** Cambia el punto desde el grafico. */
+  const changeMarker = (next: ChartMarker | null) => {
+    setCleared(next === null);
+    onMarkerChange?.(next);
+  };
+
   if (shown.length === 0) {
     message = <Message title={t("chart.empty.title")} lead={t("chart.empty.lead")} />;
   } else if (mode === "xy") {
@@ -80,12 +122,44 @@ function PlaceholderChart(
       message = <Message title={t("chart.waiting")} />;
     } else {
       axisLabels = [t("chart.axisX"), t("chart.axisY")];
+      const [a, b] = shown;
+      const current = marker !== null && !isTimeMarker(marker) ? marker : null;
+      const placed = current === null ? null : placeXYMarker(layout, current);
+      let label: MarkerLabel | null = null;
+      if (placed !== null) {
+        const time = formatTime(placed.t);
+        const xValue = `${formatValue(placed.a)} ${a.unit}`;
+        const yValue = `${formatValue(placed.b)} ${b.unit}`;
+        label = {
+          x: placed.x,
+          y: placed.y,
+          lines: [
+            t("chart.marker.xyTitle", { x: a.name, y: b.name }),
+            t("chart.marker.x", { value: xValue }),
+            t("chart.marker.y", { value: yValue }),
+            t("chart.marker.time", { time }),
+          ],
+        };
+        announcement = t("chart.marker.announceXY", { x: a.name, xValue, y: b.name, yValue, time });
+      }
+      const interaction = onMarkerChange
+        ? markerInteraction({
+            width,
+            hasMarker: marker !== null,
+            placed,
+            nearest: (x, y) => nearestXYPair(layout, x, y),
+            step: (direction) => stepXYMarker(layout, placed ? current : null, direction),
+            change: changeMarker,
+          })
+        : undefined;
       chart = (
         <XYChart
           layout={layout}
           width={width}
           height={height}
-          label={t("chart.ariaXY", { x: shown[0].name, y: shown[1].name })}
+          label={withHint(t("chart.ariaXY", { x: a.name, y: b.name }), interaction, t("chart.marker.hint"))}
+          marker={label}
+          interaction={interaction}
         />
       );
     }
@@ -95,17 +169,48 @@ function PlaceholderChart(
       message = <Message title={t("chart.waiting")} />;
     } else {
       if (layout.yAxes.length === 2) axisLabels = [t("chart.axisLeft"), t("chart.axisRight")];
+      const current = marker !== null && isTimeMarker(marker) ? marker : null;
+      const placed = current === null ? null : placeTimeMarker(layout, current);
+      let label: TimeMarkerLabel | null = null;
+      if (placed !== null) {
+        const time = formatTime(placed.t);
+        const value = `${formatValue(placed.v)} ${placed.unit}`;
+        label = {
+          x: placed.x,
+          y: placed.y,
+          seriesIndex: placed.seriesIndex,
+          lines: [placed.name, t("chart.marker.x", { value: time }), t("chart.marker.y", { value })],
+        };
+        announcement = t("chart.marker.announceTime", { name: placed.name, value, time });
+      }
+      const interaction = onMarkerChange
+        ? markerInteraction({
+            width,
+            hasMarker: marker !== null,
+            placed,
+            nearest: (x, y) => nearestTimeSample(layout, x, y),
+            step: (direction) => stepTimeMarker(layout, placed ? current : null, direction),
+            change: changeMarker,
+          })
+        : undefined;
       chart = (
         <TimeChart
           layout={layout}
           width={width}
           height={height}
-          label={t("chart.ariaTime", { names: shown.map((v) => v.name).join(", ") })}
+          label={withHint(
+            t("chart.ariaTime", { names: shown.map((v) => v.name).join(", ") }),
+            interaction,
+            t("chart.marker.hint"),
+          )}
           timeTitle={t("chart.timeAxis")}
+          marker={label}
+          interaction={interaction}
         />
       );
     }
   }
+  if (announcement === "" && cleared && onMarkerChange) announcement = t("chart.marker.cleared");
 
   // Exportar PNG (tarea 5.8): el <svg> que se ve, con la leyenda y el titulo
   // que pide la pagina. Si en lugar del grafico hay un mensaje, no hay <svg>.
@@ -154,6 +259,13 @@ function PlaceholderChart(
           pagina no salte al llegar la primera muestra. Estilo inline porque
           el alto es una prop, no un valor fijo. */}
       {chart ?? <div style={{ height }}>{message}</div>}
+      {/* Fuera del <svg>: no sale en el PNG. Siempre montada, para que el
+          lector de pantalla la conozca antes del primer anuncio. */}
+      {onMarkerChange && (
+        <div className="sr-only" aria-live="polite" data-chart-announcement>
+          {announcement}
+        </div>
+      )}
     </div>
   );
 }
@@ -194,6 +306,114 @@ function imageLegend(
   });
 }
 
+/** Lo que el grafico hace con el mouse y el teclado para marcar un punto. */
+interface MarkerInteraction {
+  onClick: (event: MouseEvent<SVGSVGElement>) => void;
+  onKeyDown: (event: KeyboardEvent<SVGSVGElement>) => void;
+}
+
+/**
+ * Clic: marca la muestra mas cercana; sobre el punto marcado, lo borra.
+ * Flechas: muestra anterior o siguiente. Esc: borra el punto.
+ */
+function markerInteraction({
+  width,
+  hasMarker,
+  placed,
+  nearest,
+  step,
+  change,
+}: {
+  width: number;
+  /** Hay un punto guardado, se vea o no (Esc lo borra igual). */
+  hasMarker: boolean;
+  /** El punto marcado, si esta dibujado. */
+  placed: { x: number; y: number } | null;
+  nearest: (x: number, y: number) => ChartMarker | null;
+  step: (direction: -1 | 1) => ChartMarker | null;
+  change: (marker: ChartMarker | null) => void;
+}): MarkerInteraction {
+  return {
+    onClick: (event) => {
+      // El <svg> se dibuja a 1 px por unidad, pero si el navegador lo
+      // escalara, se corrige con el ancho medido.
+      const rect = event.currentTarget.getBoundingClientRect();
+      const scale = rect.width > 0 ? width / rect.width : 1;
+      const x = (event.clientX - rect.left) * scale;
+      const y = (event.clientY - rect.top) * scale;
+      if (placed !== null && hitsMarker(placed, x, y)) {
+        change(null);
+        return;
+      }
+      const next = nearest(x, y);
+      if (next !== null) change(next);
+    },
+    onKeyDown: (event) => {
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        const next = step(event.key === "ArrowLeft" ? -1 : 1);
+        if (next === null) return;
+        event.preventDefault();
+        change(next);
+      } else if (event.key === "Escape" && hasMarker) {
+        event.preventDefault();
+        change(null);
+      }
+    },
+  };
+}
+
+/** El nombre accesible del grafico, con como marcar un punto si se puede. */
+function withHint(label: string, interaction: MarkerInteraction | undefined, hint: string): string {
+  return interaction ? `${label}. ${hint}` : label;
+}
+
+/** Props del <svg> segun se pueda marcar o no. */
+function svgInteractionProps(interaction: MarkerInteraction | undefined) {
+  if (!interaction) return {};
+  return {
+    tabIndex: 0,
+    className: "chart-interactive",
+    onClick: interaction.onClick,
+    onKeyDown: interaction.onKeyDown,
+  };
+}
+
+/** Punto marcado listo para dibujar: posicion y lineas de la etiqueta. */
+interface MarkerLabel {
+  x: number;
+  y: number;
+  lines: string[];
+}
+
+interface TimeMarkerLabel extends MarkerLabel {
+  /** Curva del punto: el circulo lleva su color. */
+  seriesIndex: number;
+}
+
+/** La etiqueta del punto: recuadro con el titulo destacado y los valores,
+ *  del lado del punto que tenga lugar. */
+function MarkerTag({ marker, plot }: { marker: MarkerLabel; plot: TimeChartLayout["plot"] }) {
+  const size = markerLabelSize(marker.lines);
+  const at = markerLabelPosition(marker, size, plot);
+  const { padX, padY, lineHeight, fontSize } = MARKER_LABEL;
+  return (
+    <g data-chart-marker-label>
+      <rect className="chart-marker-label" x={at.x} y={at.y} width={size.width} height={size.height} rx={4} />
+      {marker.lines.map((line, i) => (
+        <text
+          key={i}
+          className={i === 0 ? "chart-marker-title" : "chart-marker-text"}
+          x={at.x + padX}
+          // Linea base: el alto de la linea menos lo que baja la letra.
+          y={at.y + padY + (i + 1) * lineHeight - (lineHeight - fontSize) / 2 - 1}
+        >
+          {line}
+        </text>
+      ))}
+    </g>
+  );
+}
+
 function Message({ title, lead }: { title: string; lead?: string }) {
   return (
     <div className="h-full flex flex-col items-center justify-center text-center px-8">
@@ -209,12 +429,16 @@ function TimeChart({
   height,
   label,
   timeTitle,
+  marker,
+  interaction,
 }: {
   layout: TimeChartLayout;
   width: number;
   height: number;
   label: string;
   timeTitle: string;
+  marker: TimeMarkerLabel | null;
+  interaction: MarkerInteraction | undefined;
 }) {
   // useId trae ":" (":r1:"), que no conviene dentro de url(#...).
   const clipId = "chart-clip-" + useId().replace(/:/g, "");
@@ -223,7 +447,14 @@ function TimeChart({
   const right = plot.left + plot.width;
 
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label={label}
+      {...svgInteractionProps(interaction)}
+    >
       <defs>
         <clipPath id={clipId}>
           <rect x={plot.left} y={plot.top} width={plot.width} height={plot.height} />
@@ -264,6 +495,15 @@ function TimeChart({
       <text className="chart-axis-title" x={plot.left + plot.width / 2} y={bottom + 34} textAnchor="middle">
         {timeTitle}
       </text>
+
+      {/* Ultimo, para que quede encima de las curvas y de los ejes. */}
+      {marker && (
+        <g data-chart-marker className={seriesAt(marker.seriesIndex)?.className}>
+          <line className="chart-marker-guide" x1={marker.x} x2={marker.x} y1={plot.top} y2={bottom} />
+          <circle className="chart-marker-point series-marker" cx={marker.x} cy={marker.y} r={5} />
+          <MarkerTag marker={marker} plot={plot} />
+        </g>
+      )}
     </svg>
   );
 }
@@ -311,11 +551,15 @@ function XYChart({
   width,
   height,
   label,
+  marker,
+  interaction,
 }: {
   layout: XYChartLayout;
   width: number;
   height: number;
   label: string;
+  marker: MarkerLabel | null;
+  interaction: MarkerInteraction | undefined;
 }) {
   const clipId = "chart-clip-" + useId().replace(/:/g, "");
   const { plot, xAxis, yAxis, current } = layout;
@@ -324,7 +568,14 @@ function XYChart({
   const yTitleY = plot.top + plot.height / 2;
 
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label={label}
+      {...svgInteractionProps(interaction)}
+    >
       <defs>
         <clipPath id={clipId}>
           <rect x={plot.left} y={plot.top} width={plot.width} height={plot.height} />
@@ -376,6 +627,14 @@ function XYChart({
           {yAxis.title}
         </text>
       </g>
+
+      {/* Sin linea guia: en X·Y el eje X no es el tiempo. */}
+      {marker && (
+        <g data-chart-marker>
+          <circle className="chart-marker-point chart-marker-pair" cx={marker.x} cy={marker.y} r={5} />
+          <MarkerTag marker={marker} plot={plot} />
+        </g>
+      )}
     </svg>
   );
 }

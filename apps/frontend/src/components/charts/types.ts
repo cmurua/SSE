@@ -19,6 +19,26 @@ export interface ChartPoint {
 
 export type ChartMode = "time" | "xy";
 
+/** Punto marcado en modo "time": una muestra de una variable. */
+export interface TimeChartMarker {
+  variableId: string;
+  /** Instante de la muestra (epoch ms). */
+  t: number;
+}
+
+/** Punto marcado en modo "xy": el par de un instante (las dos variables). */
+export interface XYChartMarker {
+  t: number;
+}
+
+/** Punto marcado sobre el grafico para leer su valor (tarea 8.4). */
+export type ChartMarker = TimeChartMarker | XYChartMarker;
+
+/** Si el punto es de modo "time" (lleva la variable). */
+export function isTimeMarker(marker: ChartMarker): marker is TimeChartMarker {
+  return "variableId" in marker;
+}
+
 export interface ChartRendererProps {
   /** Hasta 2 (RF05), en orden: Variable A, Variable B. */
   variables: ChartVariable[];
@@ -37,6 +57,14 @@ export interface ChartRendererProps {
    *  reproduce, para que el grafico avance sin reescalar). Tiene prioridad
    *  sobre `timeWindowMs`. Sin puntos se dibujan los ejes vacios. */
   timeDomain?: [number, number];
+  /** Punto marcado (tarea 8.4). Lo guarda la pagina: el grafico es un
+   *  componente controlado, asi la pagina puede borrarlo (al cambiar de
+   *  variables, al salir de la ventana) sin saber que libreria dibuja. Un
+   *  punto que no corresponde al modo o que no esta dibujado no se muestra. */
+  marker?: ChartMarker | null;
+  /** Clic o teclado sobre el grafico: el punto nuevo, o null para borrarlo.
+   *  Sin el, el grafico no se puede marcar. */
+  onMarkerChange?: (marker: ChartMarker | null) => void;
 }
 
 /** Lo que va arriba del grafico en la imagen exportada. La leyenda (cada

@@ -7,7 +7,8 @@
 // `end` de GET /historicals/operations/{id}/samples. La pantalla los muestra
 // en minutos, pero las operaciones pueden durar segundos: con minutos enteros
 // una operacion de 10 s no tendria ventana posible.
-import type { ChartPoint } from "@/components/charts/types";
+import type { ChartMode, ChartPoint } from "@/components/charts/types";
+import { markerScope, type MarkerContext } from "@/features/operation-viewer/services/chartMarker";
 import { parseTimestamp } from "@/features/operation-viewer/services/samples";
 import { formatNumber } from "@/i18n/format";
 import type { OperationDetail } from "@/types/operation";
@@ -256,4 +257,37 @@ export function parseMinutesField(text: string): number {
 /** Marcas del riel: inicio, cuartos y fin de la operacion. */
 export function rangeTicks(durationSeconds: number): number[] {
   return [0, 0.25, 0.5, 0.75, 1].map((f) => f * durationSeconds);
+}
+
+/**
+ * Reglas del punto marcado en el historico (tarea 8.4). Cambiar de modo o de
+ * variables lo borra (cambiar de operacion remonta el visor). Vale dentro de
+ * la ventana de analisis: si una manija lo deja afuera, se borra. Las series
+ * vienen reducidas y al mover la ventana cambian los instantes, asi que el
+ * punto pasa a la muestra mas cercana de la ventana. Durante la reproduccion,
+ * un punto adelante del cursor se guarda pero no se ve hasta que el cursor lo
+ * alcanza. Los tiempos aca son epoch ms, como los de las series.
+ */
+export function playbackMarkerContext({
+  mode,
+  variableIds,
+  windowFrom,
+  windowTo,
+  windowSeries,
+  cursorAt,
+}: {
+  mode: ChartMode;
+  variableIds: readonly string[];
+  windowFrom: number;
+  windowTo: number;
+  /** Las series de la ventana entera (no solo hasta el cursor). */
+  windowSeries: Record<string, readonly ChartPoint[]>;
+  cursorAt: number;
+}): MarkerContext {
+  return {
+    scope: markerScope(mode, variableIds),
+    range: [windowFrom, windowTo],
+    snapTo: { series: windowSeries, variableIds },
+    shownUntil: cursorAt,
+  };
 }

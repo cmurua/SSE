@@ -22,6 +22,11 @@
 // mostrando lo ultimo. Mirar la pantalla con la vista detenida sigue contando
 // como actividad (D1).
 //
+// Punto marcado (tarea 8.4): un clic en el grafico marca una muestra para
+// leer su valor, sin detener la vista. Queda sobre su muestra mientras esta
+// en la ventana visible y se borra al salir, o al cambiar de variables, de
+// modo o de operacion (liveMarkerContext).
+//
 // Mirar el grafico en vivo cuenta como actividad del usuario (ADR 0007, D1):
 // con cada muestra que llega, si la pestana esta visible, la pantalla avisa
 // markActivity() y la sesion no se cierra por inactividad.
@@ -38,6 +43,7 @@ import { ControlBarsPanel } from "@/features/operation-viewer/components/Control
 import { ExportButtons } from "@/features/operation-viewer/components/ExportButtons";
 import { InstantValuePanel } from "@/features/operation-viewer/components/InstantValuePanel";
 import { VariableSelector } from "@/features/operation-viewer/components/VariableSelector";
+import { useChartMarker } from "@/features/operation-viewer/hooks/useChartMarker";
 import { displayedChartMode } from "@/features/operation-viewer/services/chartMode";
 import { latestSnapshot, panelVariableIds } from "@/features/operation-viewer/services/controlBars";
 import { exportFileName } from "@/features/operation-viewer/services/exportFileName";
@@ -72,6 +78,7 @@ import {
   countsAsLiveViewing,
   liveChartTitle,
   liveExportWindow,
+  liveMarkerContext,
   operationStartedAt,
   realtimeScreen,
   streamOperationId,
@@ -232,6 +239,9 @@ function RealtimeAvailable({
     onLiveViewChange(withWindow(liveView, span, next));
     onWindowChange(next);
   };
+  const chartMarker = useChartMarker(
+    liveMarkerContext({ operationId, mode, variableIds: chartVariableIds, end, windowMs }),
+  );
   // Lo que dice el PNG: hasta la ultima muestra, o hasta donde se detuvo.
   const shownUntil = following ? realtime.lastSampleAt : end;
 
@@ -321,6 +331,8 @@ function RealtimeAvailable({
           height={360}
           timeWindowMs={windowMs}
           timeDomain={following || end === null ? undefined : [end - windowMs, end]}
+          marker={chartMarker.marker}
+          onMarkerChange={chartMarker.onMarkerChange}
         />
         <LiveScrollbar span={span} windowMs={windowMs} view={liveView} onChange={onLiveViewChange} />
         <InstantValuePanel

@@ -104,7 +104,17 @@
     "xyNeedsTwo": "Choose 2 variables to see one as a function of the other.",
     "axisX": "X axis",
     "axisY": "Y axis",
-    "ariaXY": "Chart of {{y}} as a function of {{x}}"
+    "ariaXY": "Chart of {{y}} as a function of {{x}}",
+    "marker": {
+      "hint": "Click or use the ← → arrows to read a point's value; Esc clears it",
+      "x": "X: {{value}}",
+      "y": "Y: {{value}}",
+      "time": "Time: {{time}}",
+      "xyTitle": "{{y}} as a function of {{x}}",
+      "announceTime": "{{name}}: {{value}} at {{time}}",
+      "announceXY": "{{x}}: {{xValue}}; {{y}}: {{yValue}}; at {{time}}",
+      "cleared": "Point cleared"
+    }
   },
   "photos": {
     "controlRoom": {

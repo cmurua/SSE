@@ -4,10 +4,12 @@ import { LANGUAGES } from "@/i18n/languages";
 import type { DataFreshness } from "../services/dataFreshness";
 import { liveWindowText } from "../services/liveViewport";
 import { formatTime } from "@/features/operation-viewer/services/instantValues";
+import { resolveMarker, type ScopedMarker } from "@/features/operation-viewer/services/chartMarker";
 import {
   countsAsLiveViewing,
   liveChartTitle,
   liveExportWindow,
+  liveMarkerContext,
   operationStartedAt,
   realtimeScreen,
   streamOperationId,
@@ -208,5 +210,57 @@ describe("liveChartTitle (tarea 8.3)", () => {
     const title = liveChartTitle(i18n.getFixedT(lng), "xy", AT);
     expect(title).toContain(formatTime(AT));
     expect(title).not.toContain("{{");
+  });
+});
+
+describe("punto marcado en vivo (tarea 8.4)", () => {
+  const T0 = Date.parse("2026-12-09T12:00:00Z");
+  const at = (second: number) => T0 + second * 1000;
+  const live = {
+    operationId: "OP-1",
+    mode: "time" as const,
+    variableIds: ["POTM4", "REACTM4"],
+    windowMs: 10_000,
+  };
+  /** El punto marcado en la muestra del segundo 5, con el grafico de `live`. */
+  const marked = (): ScopedMarker => ({
+    scope: liveMarkerContext({ ...live, end: at(10) }).scope,
+    marker: { variableId: "POTM4", t: at(5) },
+  });
+
+  it("marcarlo no detiene el grafico: sigue a la vista mientras llegan muestras", () => {
+    const saved = marked();
+    for (const end of [at(10), at(12), at(15)]) {
+      const { stored, shown } = resolveMarker(saved, liveMarkerContext({ ...live, end }));
+      expect(stored).toBe(saved);
+      expect(shown).toEqual(saved.marker);
+    }
+  });
+
+  it("cuando su muestra sale de la ventana visible se borra", () => {
+    expect(resolveMarker(marked(), liveMarkerContext({ ...live, end: at(16) })).stored).toBeNull();
+  });
+
+  it("con una ventana mas corta, sale antes", () => {
+    const shorter = liveMarkerContext({ ...live, windowMs: 3_000, end: at(10) });
+    // La ventana es parte del tramo, no del grafico: el punto vale si cae.
+    expect(resolveMarker(marked(), shorter).stored).toBeNull();
+  });
+
+  it("con la vista detenida vale la ventana de la vista, no la del vivo", () => {
+    // Detenida en el segundo 8 aunque el vivo vaya por el 30.
+    const stopped = liveMarkerContext({ ...live, end: at(8) });
+    expect(resolveMarker(marked(), stopped).shown).toEqual(marked().marker);
+  });
+
+  it("cambiar de variables, de modo o de operacion lo borra", () => {
+    const end = at(10);
+    expect(resolveMarker(marked(), liveMarkerContext({ ...live, end, variableIds: ["POTM4"] })).stored).toBeNull();
+    expect(resolveMarker(marked(), liveMarkerContext({ ...live, end, mode: "xy" })).stored).toBeNull();
+    expect(resolveMarker(marked(), liveMarkerContext({ ...live, end, operationId: "OP-2" })).stored).toBeNull();
+  });
+
+  it("sin muestras no hay punto", () => {
+    expect(resolveMarker(marked(), liveMarkerContext({ ...live, end: null })).stored).toBeNull();
   });
 });

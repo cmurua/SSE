@@ -4,6 +4,10 @@
 import type { TFunction } from "i18next";
 import type { ChartMode } from "@/components/charts/types";
 import { formatTime } from "@/features/operation-viewer/services/instantValues";
+import {
+  markerScope,
+  type MarkerContext,
+} from "@/features/operation-viewer/services/chartMarker";
 import type { ExportWindow } from "@/features/operation-viewer/services/exportFileName";
 import { parseTimestamp } from "@/features/operation-viewer/services/samples";
 import type { ReactorView } from "@/store/reactorStateStore";
@@ -86,4 +90,29 @@ export function liveChartTitle(t: TFunction, mode: ChartMode, pausedAt: number |
   const title = t(`common:viewer.mode.${mode}`);
   if (pausedAt === null) return title;
   return `${title} · ${t("realtime:scroll.viewingUntil", { time: formatTime(pausedAt) })}`;
+}
+
+/** Reglas del punto marcado en vivo (tarea 8.4). El punto es de la
+ *  operacion, el modo y las variables: cambiar cualquiera lo borra. Mientras
+ *  cae en la ventana visible (que termina en `end`, la ultima muestra o el
+ *  borde de la vista detenida) se queda sobre su muestra y avanza con el
+ *  grafico; cuando sale por la izquierda se borra. Marcarlo no detiene la
+ *  vista. */
+export function liveMarkerContext({
+  operationId,
+  mode,
+  variableIds,
+  end,
+  windowMs,
+}: {
+  operationId: string | null;
+  mode: ChartMode;
+  variableIds: readonly string[];
+  end: number | null;
+  windowMs: number;
+}): MarkerContext {
+  return {
+    scope: markerScope(mode, variableIds, operationId),
+    range: end === null ? null : [end - windowMs, end],
+  };
 }

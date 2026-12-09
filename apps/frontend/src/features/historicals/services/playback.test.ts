@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChartPoint } from "@/components/charts/types";
+import { resolveMarker, type ScopedMarker } from "@/features/operation-viewer/services/chartMarker";
 import {
   advanceCursor,
   clampCursor,
@@ -22,6 +23,7 @@ import {
   windowSampleCount,
   withWindowEnd,
   withWindowStart,
+  playbackMarkerContext,
 } from "./playback";
 
 const HOUR = 3600;
@@ -224,5 +226,60 @@ describe("textos de la ventana", () => {
     expect(parseMinutesField("2,5")).toBe(150);
     expect(parseMinutesField("")).toBeNaN();
     expect(parseMinutesField("abc")).toBeNaN();
+  });
+});
+
+describe("punto marcado en el historico (tarea 8.4)", () => {
+  const T0 = Date.parse("2026-04-10T01:30:00Z");
+  const at = (second: number) => T0 + second * 1000;
+  // Series reducidas: una muestra cada 10 s.
+  const reduced = (from: number, to: number, step = 10): Record<string, ChartPoint[]> => {
+    const points: ChartPoint[] = [];
+    for (let s = from; s <= to; s += step) points.push({ t: at(s), v: s });
+    return { POTM4: points };
+  };
+  const base = {
+    mode: "time" as const,
+    variableIds: ["POTM4"],
+    windowFrom: at(0),
+    windowTo: at(100),
+    windowSeries: reduced(0, 100),
+    cursorAt: at(100),
+  };
+  const marked = (): ScopedMarker => ({
+    scope: playbackMarkerContext(base).scope,
+    marker: { variableId: "POTM4", t: at(40) },
+  });
+
+  it("dentro de la ventana de analisis se ve", () => {
+    expect(resolveMarker(marked(), playbackMarkerContext(base)).shown).toEqual(marked().marker);
+  });
+
+  it("si una manija deja la muestra fuera de la ventana de analisis, se borra", () => {
+    const start = playbackMarkerContext({ ...base, windowFrom: at(50), windowSeries: reduced(50, 100) });
+    expect(resolveMarker(marked(), start).stored).toBeNull();
+    const end = playbackMarkerContext({ ...base, windowTo: at(30), windowSeries: reduced(0, 30), cursorAt: at(30) });
+    expect(resolveMarker(marked(), end).stored).toBeNull();
+  });
+
+  it("con otra reduccion (ventana nueva) pasa a la muestra mas cercana", () => {
+    // Ventana [5, 100]: el servidor arma los grupos desde el inicio y los
+    // instantes pasan a 5, 15, 25, 35, 45...
+    const moved = playbackMarkerContext({ ...base, windowFrom: at(5), windowSeries: reduced(5, 95) });
+    const { stored } = resolveMarker(marked(), moved);
+    expect(stored?.marker).toEqual({ variableId: "POTM4", t: at(35) });
+  });
+
+  it("durante la reproduccion, adelante del cursor se guarda pero no se ve", () => {
+    const restarted = playbackMarkerContext({ ...base, cursorAt: at(0) });
+    const saved = marked();
+    expect(resolveMarker(saved, restarted)).toEqual({ stored: saved, shown: null });
+    const reached = playbackMarkerContext({ ...base, cursorAt: at(40) });
+    expect(resolveMarker(saved, reached).shown).toEqual(saved.marker);
+  });
+
+  it("cambiar de variables o de modo lo borra", () => {
+    expect(resolveMarker(marked(), playbackMarkerContext({ ...base, variableIds: ["POTM4", "NN1"] })).stored).toBeNull();
+    expect(resolveMarker(marked(), playbackMarkerContext({ ...base, mode: "xy" })).stored).toBeNull();
   });
 });
