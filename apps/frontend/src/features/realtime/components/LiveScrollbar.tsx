@@ -3,6 +3,11 @@
 // visible. Moverla hacia atras detiene la vista; llevarla al extremo derecho
 // (o Fin) vuelve a seguir el vivo.
 //
+// A la derecha, "● En vivo" (tarea 8.3), siempre en el mismo lugar como en
+// los reproductores de video: el punto es verde y late mientras la vista
+// sigue lo nuevo, y gris con la vista detenida. Detenida, tocarlo vuelve al
+// vivo. No aparece ni desaparece, asi la barra no salta.
+//
 // Con el mouse o el dedo se arrastra la manija, o se toca el riel y la manija
 // se centra ahi. Con el teclado responde como un input type="range" (ver
 // scrollKey en liveViewport.ts).
@@ -13,6 +18,8 @@ import { useTranslation } from "react-i18next";
 import { formatTime } from "@/features/operation-viewer/services/instantValues";
 import {
   canScroll,
+  FOLLOW_LIVE,
+  isFollowing,
   scrollbarThumb,
   scrollKey,
   scrollTo,
@@ -33,6 +40,7 @@ export interface LiveScrollbarProps {
 export function LiveScrollbar({ span, windowMs, view, onChange }: LiveScrollbarProps) {
   const { t } = useTranslation("realtime");
   const trackRef = useRef<HTMLDivElement>(null);
+  const thumbRef = useRef<HTMLDivElement>(null);
   // Distancia del puntero al borde derecho de la ventana mientras se arrastra
   // (ms). null = no se esta arrastrando.
   const grab = useRef<number | null>(null);
@@ -40,6 +48,7 @@ export function LiveScrollbar({ span, windowMs, view, onChange }: LiveScrollbarP
   if (span === null) return null;
   const enabled = canScroll(span, windowMs);
   const end = viewEnd(view, span, windowMs)!;
+  const following = isFollowing(view, span, windowMs);
   const thumb = scrollbarThumb(span, windowMs, end);
 
   const timeAt = (clientX: number) => {
@@ -58,7 +67,7 @@ export function LiveScrollbar({ span, windowMs, view, onChange }: LiveScrollbarP
     grab.current = onThumb ? at - end : -windowMs / 2;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    event.currentTarget.querySelector<HTMLElement>("[data-scroll-thumb]")?.focus();
+    thumbRef.current?.focus();
     if (!onThumb) onChange(scrollTo(at - grab.current, span, windowMs));
   };
 
@@ -79,16 +88,17 @@ export function LiveScrollbar({ span, windowMs, view, onChange }: LiveScrollbarP
     onChange(next);
   };
 
+
   return (
     <div
       data-panel="live-scroll"
-      className="card flex items-center gap-3 px-4 py-2"
+      className="card flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2"
       title={enabled ? undefined : t("scroll.nothingMore")}
     >
       <span className="text-[11px] text-muted font-mono tabular-nums">{formatTime(span.start)}</span>
       <div
         ref={trackRef}
-        className={"live-scroll flex-1" + (enabled ? "" : " is-disabled")}
+        className={"live-scroll flex-1 min-w-[8rem]" + (enabled ? "" : " is-disabled")}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={stopDragging}
@@ -96,6 +106,7 @@ export function LiveScrollbar({ span, windowMs, view, onChange }: LiveScrollbarP
       >
         <div className="live-scroll-track" />
         <div
+          ref={thumbRef}
           data-scroll-thumb
           role="slider"
           tabIndex={enabled ? 0 : -1}
@@ -114,6 +125,20 @@ export function LiveScrollbar({ span, windowMs, view, onChange }: LiveScrollbarP
         />
       </div>
       <span className="text-[11px] text-muted font-mono tabular-nums">{formatTime(span.end)}</span>
+      <button
+        type="button"
+        data-live-toggle
+        // Siguiendo el vivo no hay nada que hacer, pero el control queda (y
+        // se puede enfocar) para que diga el estado.
+        aria-disabled={following ? true : undefined}
+        onClick={following ? undefined : () => onChange(FOLLOW_LIVE)}
+        title={following ? undefined : t("scroll.backToLive")}
+        className={"live-toggle " + (following ? "is-live" : "is-paused")}
+      >
+        <span aria-hidden="true" className={"w-2 h-2 rounded-full shrink-0 " + (following ? "bg-good pulse-dot" : "bg-band")} />
+        {t("scroll.live")}
+        {!following && <span className="sr-only"> {t("scroll.pausedHint")}</span>}
+      </button>
     </div>
   );
 }

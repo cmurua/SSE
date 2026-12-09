@@ -3,8 +3,10 @@ import i18n from "@/i18n";
 import { LANGUAGES } from "@/i18n/languages";
 import type { DataFreshness } from "../services/dataFreshness";
 import { liveWindowText } from "../services/liveViewport";
+import { formatTime } from "@/features/operation-viewer/services/instantValues";
 import {
   countsAsLiveViewing,
+  liveChartTitle,
   liveExportWindow,
   operationStartedAt,
   realtimeScreen,
@@ -76,6 +78,10 @@ describe("realtimeScreen", () => {
     "realtime:scroll.label",
     "realtime:scroll.valueText",
     "realtime:scroll.nothingMore",
+    "realtime:scroll.backToLive",
+    "realtime:scroll.viewingUntil",
+    "realtime:scroll.live",
+    "realtime:scroll.pausedHint",
     "common:viewer.export.image.liveWindow",
     "common:chart.empty.title",
     "common:chart.empty.lead",
@@ -182,5 +188,25 @@ describe("subtitulo del PNG en vivo (tarea 8.1)", () => {
     });
     expect(text).toContain("30 s");
     expect(text).not.toContain("{{");
+  });
+});
+
+describe("liveChartTitle (tarea 8.3)", () => {
+  const t = i18n.getFixedT("es");
+  const AT = Date.UTC(2026, 11, 8, 17, 32, 10);
+
+  it("siguiendo el vivo, solo el modo", () => {
+    expect(liveChartTitle(t, "time", null)).toBe("Variable vs. tiempo");
+    expect(liveChartTitle(t, "xy", null)).toBe("Variable vs. variable");
+  });
+
+  it("con la vista detenida, hasta que hora se ve", () => {
+    expect(liveChartTitle(t, "time", AT)).toBe(`Variable vs. tiempo · Viendo hasta ${formatTime(AT)}`);
+  });
+
+  it.each(LANGUAGES)("en %s no queda ninguna variable sin reemplazar", (lng) => {
+    const title = liveChartTitle(i18n.getFixedT(lng), "xy", AT);
+    expect(title).toContain(formatTime(AT));
+    expect(title).not.toContain("{{");
   });
 });

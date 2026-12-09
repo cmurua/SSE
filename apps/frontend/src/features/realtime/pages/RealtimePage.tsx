@@ -70,6 +70,7 @@ import {
 } from "../services/liveViewport";
 import {
   countsAsLiveViewing,
+  liveChartTitle,
   liveExportWindow,
   operationStartedAt,
   realtimeScreen,
@@ -316,7 +317,7 @@ function RealtimeAvailable({
           variables={chartVariables}
           data={chartData}
           mode={mode}
-          title={t(`common:viewer.mode.${mode}`)}
+          title={liveChartTitle(t, mode, following ? null : end)}
           height={360}
           timeWindowMs={windowMs}
           timeDomain={following || end === null ? undefined : [end - windowMs, end]}
