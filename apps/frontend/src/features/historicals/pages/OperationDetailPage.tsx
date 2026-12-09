@@ -14,6 +14,10 @@
 //
 // Exportar (tarea 5.8): el PNG es el grafico visible (de la ventana hasta el
 // cursor) y la tabla es el CSV de la ventana entera, sin reducir puntos.
+//
+// Punto marcado (tarea 8.4): un clic en el grafico marca una muestra para
+// leer su valor (y sale en el PNG). Se borra al cambiar de variables o de
+// modo, o si queda fuera de la ventana de analisis (playbackMarkerContext).
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useParams } from "react-router-dom";
@@ -27,6 +31,7 @@ import { ExportButtons } from "@/features/operation-viewer/components/ExportButt
 import { InstantValuePanel } from "@/features/operation-viewer/components/InstantValuePanel";
 import { OperationStrip } from "@/features/operation-viewer/components/OperationStrip";
 import { VariableSelector } from "@/features/operation-viewer/components/VariableSelector";
+import { useChartMarker } from "@/features/operation-viewer/hooks/useChartMarker";
 import { displayedChartMode } from "@/features/operation-viewer/services/chartMode";
 import { exportFileName } from "@/features/operation-viewer/services/exportFileName";
 import { exportChartImage, hasPoints } from "@/features/operation-viewer/services/exportImage";
@@ -56,6 +61,7 @@ import {
   isFullWindow,
   lastPointAt,
   operationDurationSeconds,
+  playbackMarkerContext,
   sliceSeries,
   withWindowEnd,
   withWindowStart,
@@ -286,6 +292,16 @@ function OperationViewer({ operation }: { operation: OperationDetail }) {
 
   const chartRef = useRef<ChartHandle>(null);
   const chartVariableIds = chartVariables.map(({ id }) => id);
+  const chartMarker = useChartMarker(
+    playbackMarkerContext({
+      mode,
+      variableIds: chartVariableIds,
+      windowFrom: winFrom,
+      windowTo: winTo,
+      windowSeries,
+      cursorAt: cursorAtMs,
+    }),
+  );
   // Lo que muestra el grafico: del inicio de la ventana hasta el cursor.
   const shownWindow = { start: win.start, end: playback.cursor };
   const exportPng = () =>
@@ -396,6 +412,8 @@ function OperationViewer({ operation }: { operation: OperationDetail }) {
               // El eje X queda fijo en la ventana: el grafico avanza con el
               // cursor sin reescalar.
               timeDomain={[winFrom, winTo]}
+              marker={chartMarker.marker}
+              onMarkerChange={chartMarker.onMarkerChange}
             />
           )}
           <AnalysisWindow

@@ -3,7 +3,7 @@
 // variable. Funciones puras, sin React ni DOM, para probarlas sin renderizar.
 // PlaceholderChartAdapter solo dibuja lo que devuelven computeTimeChart y
 // computeXYChart.
-import type { ChartPoint, ChartVariable } from "../../types";
+import type { ChartPoint, ChartVariable, TimeChartMarker, XYChartMarker } from "../../types";
 
 export const PADDING = { top: 16, bottom: 42, left: 64, right: 24, rightDual: 64 };
 
@@ -158,6 +158,17 @@ export interface ChartSeriesLayout {
   /** Muestras sueltas (un tramo de un solo punto): sin linea que dibujar,
    *  se marcan con un punto para que no desaparezcan. */
   dots: { x: number; y: number }[];
+  /** Las muestras dentro del eje X, con su posicion en px: lo que se puede
+   *  marcar con un clic o recorrer con las flechas (tarea 8.4). */
+  samples: PlacedSample[];
+}
+
+/** Una muestra con su posicion en pantalla. */
+export interface PlacedSample {
+  t: number;
+  v: number;
+  x: number;
+  y: number;
 }
 
 export interface YAxisLayout {
@@ -299,6 +310,9 @@ export function computeTimeChart({
       const lastX = px(coords[coords.length - 1][0]);
       areas.push(`M ${firstX} ${px(bottom)} ${path.replace(/^M/, "L")} L ${lastX} ${px(bottom)} Z`);
     }
+    const samples = drawable[index].visible
+      .filter((p) => p.t <= x1)
+      .map((p) => ({ t: p.t, v: p.v, x: xScale(p.t), y: yScale(p.v) }));
     return {
       id: variable.id,
       name: variable.name,
@@ -308,6 +322,7 @@ export function computeTimeChart({
       line: lines.join(" "),
       area: areas.join(" "),
       dots,
+      samples,
     };
   });
 
@@ -363,6 +378,15 @@ export function pairByTimestamp(
   return pairs;
 }
 
+/** Un par con su posicion en pantalla. */
+export interface PlacedPair {
+  t: number;
+  a: number;
+  b: number;
+  x: number;
+  y: number;
+}
+
 export interface XYAxisLayout {
   title: string;
   /** Posicion en px (x para el eje X, y para el eje Y) y etiqueta. */
@@ -377,6 +401,10 @@ export interface XYChartLayout {
   dots: { x: number; y: number }[];
   /** El par mas reciente, resaltado: "donde esta ahora". */
   current: { x: number; y: number };
+  /** Los pares dibujados, en orden de tiempo, con su posicion en px: lo que
+   *  se puede marcar (tarea 8.4). `a` y `b` son los valores de la Variable A
+   *  (eje X) y B (eje Y). */
+  pairs: PlacedPair[];
   xAxis: XYAxisLayout;
   yAxis: XYAxisLayout;
   /** Intervalo de tiempo de los pares dibujados (epoch ms). */
@@ -447,6 +475,7 @@ export function computeXYChart({
     line: lines.join(" "),
     dots,
     current: { x: xScale(last.x), y: yScale(last.y) },
+    pairs: pairs.map((p) => ({ t: p.t, a: p.x, b: p.y, x: xScale(p.x), y: yScale(p.y) })),
     xAxis: {
       title: `${vx.name} [${vx.unit}]`,
       ticks: niceX.ticks.map((v) => ({ at: xScale(v), label: formatTick(v, niceX.step) })),
@@ -457,4 +486,166 @@ export function computeXYChart({
     },
     domain: [pairs[0].t, last.t],
   };
+}
+
+// --- Punto marcado (tarea 8.4) ------------------------------------------
+//
+// El punto se guarda como datos (variable e instante, o solo el instante en
+// X·Y) y no como posicion: asi queda sobre su muestra aunque el grafico se
+// mueva (en vivo la ventana avanza) o cambie de tamano.
+
+/** Radio en px alrededor del punto marcado en el que un clic lo borra. */
+export const MARKER_HIT_RADIUS = 8;
+
+type Plot = TimeChartLayout["plot"];
+
+const insidePlot = (plot: Plot, x: number, y: number) =>
+  x >= plot.left && x <= plot.left + plot.width && y >= plot.top && y <= plot.top + plot.height;
+
+const distance2 = (a: { x: number; y: number }, x: number, y: number) => (a.x - x) ** 2 + (a.y - y) ** 2;
+
+/** Un punto marcado en modo tiempo, listo para dibujar. */
+export interface PlacedTimeMarker extends PlacedSample {
+  variableId: string;
+  name: string;
+  unit: string;
+  /** 0 = Variable A, 1 = Variable B. */
+  seriesIndex: number;
+}
+
+/** La muestra mas cercana en pantalla a (x, y), de cualquiera de las
+ *  curvas, o null si el clic cae fuera del area de dibujo o no hay muestras.
+ *  La distancia es en px: con dos ejes Y, "cerca" es lo que se ve cerca. */
+export function nearestTimeSample(layout: TimeChartLayout, x: number, y: number): TimeChartMarker | null {
+  if (!insidePlot(layout.plot, x, y)) return null;
+  let best: TimeChartMarker | null = null;
+  let bestDistance = Infinity;
+  for (const series of layout.series) {
+    for (const sample of series.samples) {
+      const d = distance2(sample, x, y);
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = { variableId: series.id, t: sample.t };
+      }
+    }
+  }
+  return best;
+}
+
+/** El par mas cercano en pantalla a (x, y), o null fuera del area de dibujo. */
+export function nearestXYPair(layout: XYChartLayout, x: number, y: number): XYChartMarker | null {
+  if (!insidePlot(layout.plot, x, y)) return null;
+  let best: XYChartMarker | null = null;
+  let bestDistance = Infinity;
+  for (const pair of layout.pairs) {
+    const d = distance2(pair, x, y);
+    if (d < bestDistance) {
+      bestDistance = d;
+      best = { t: pair.t };
+    }
+  }
+  return best;
+}
+
+/** El punto sobre su muestra, o null si la muestra no esta dibujada (fuera
+ *  de la ventana, o de una variable que no se ve). */
+export function placeTimeMarker(layout: TimeChartLayout, marker: TimeChartMarker): PlacedTimeMarker | null {
+  const series = layout.series.find((s) => s.id === marker.variableId);
+  const sample = series?.samples.find((s) => s.t === marker.t);
+  if (!series || !sample) return null;
+  return { ...sample, variableId: series.id, name: series.name, unit: series.unit, seriesIndex: series.index };
+}
+
+/** El par del instante marcado, o null si no esta dibujado. */
+export function placeXYMarker(layout: XYChartLayout, marker: XYChartMarker): PlacedPair | null {
+  return layout.pairs.find((p) => p.t === marker.t) ?? null;
+}
+
+/** Muestra anterior (-1) o siguiente (+1) con las flechas, en la curva del
+ *  punto. Sin punto, la flecha izquierda marca la ultima muestra de la
+ *  Variable A y la derecha la primera. En los extremos el punto se queda. */
+export function stepTimeMarker(
+  layout: TimeChartLayout,
+  marker: TimeChartMarker | null,
+  direction: -1 | 1,
+): TimeChartMarker | null {
+  const current = marker ? layout.series.find((s) => s.id === marker.variableId) : undefined;
+  const index = current && marker ? current.samples.findIndex((s) => s.t === marker.t) : -1;
+  if (current && index !== -1) {
+    const next = current.samples[clampIndex(index + direction, current.samples.length)];
+    return { variableId: current.id, t: next.t };
+  }
+  const first = layout.series.find((s) => s.samples.length > 0);
+  if (!first) return null;
+  const sample = direction === -1 ? first.samples[first.samples.length - 1] : first.samples[0];
+  return { variableId: first.id, t: sample.t };
+}
+
+/** Par anterior o siguiente, igual que stepTimeMarker. */
+export function stepXYMarker(
+  layout: XYChartLayout,
+  marker: XYChartMarker | null,
+  direction: -1 | 1,
+): XYChartMarker | null {
+  const { pairs } = layout;
+  if (pairs.length === 0) return null;
+  const index = marker ? pairs.findIndex((p) => p.t === marker.t) : -1;
+  if (index === -1) return { t: (direction === -1 ? pairs[pairs.length - 1] : pairs[0]).t };
+  return { t: pairs[clampIndex(index + direction, pairs.length)].t };
+}
+
+function clampIndex(index: number, length: number): number {
+  return Math.min(length - 1, Math.max(0, index));
+}
+
+/** Si un clic en (x, y) cae sobre el punto marcado: lo borra. */
+export function hitsMarker(placed: { x: number; y: number }, x: number, y: number): boolean {
+  return distance2(placed, x, y) <= MARKER_HIT_RADIUS ** 2;
+}
+
+// --- Etiqueta del punto ---------------------------------------------------
+
+export const MARKER_LABEL = {
+  fontSize: 11,
+  lineHeight: 15,
+  padX: 8,
+  padY: 6,
+  /** Separacion entre el punto y la etiqueta. */
+  gap: 10,
+  /** Ancho estimado de un caracter, en fracciones del tamano de fuente. Sin
+   *  DOM no hay como medir el texto: se estima de mas para que no se salga
+   *  del recuadro. */
+  charWidth: 0.62,
+};
+
+/** Tamano de la etiqueta para estas lineas de texto. */
+export function markerLabelSize(lines: readonly string[]): { width: number; height: number } {
+  const longest = Math.max(0, ...lines.map((line) => line.length));
+  return {
+    width: Math.ceil(longest * MARKER_LABEL.fontSize * MARKER_LABEL.charWidth) + 2 * MARKER_LABEL.padX,
+    height: lines.length * MARKER_LABEL.lineHeight + 2 * MARKER_LABEL.padY,
+  };
+}
+
+/** Esquina superior izquierda de la etiqueta: a la derecha del punto si
+ *  entra, si no a la izquierda; arriba si entra, si no abajo. Nunca se sale
+ *  del area de dibujo (si no entra de ningun lado, se pega al borde). */
+export function markerLabelPosition(
+  anchor: { x: number; y: number },
+  size: { width: number; height: number },
+  plot: Plot,
+): { x: number; y: number } {
+  const right = plot.left + plot.width;
+  const bottom = plot.top + plot.height;
+  const { gap } = MARKER_LABEL;
+
+  let x = anchor.x + gap;
+  if (x + size.width > right) x = anchor.x - gap - size.width;
+  x = Math.max(plot.left, Math.min(x, right - size.width));
+
+  let y = anchor.y - gap - size.height;
+  if (y < plot.top) y = anchor.y + gap;
+  y = Math.max(plot.top, Math.min(y, bottom - size.height));
+
+  return { x, y };
 }

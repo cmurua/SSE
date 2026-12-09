@@ -38,6 +38,39 @@ Modo `xy`: la Variable B (eje Y) en funcion de la A (eje X).
   resaltado. Usa la misma `timeWindowMs` que el modo tiempo y se corta en
   los huecos igual.
 
+## Punto marcado (`marker`, `onMarkerChange`)
+
+Para leer el valor de un punto (tarea 8.4). El grafico es **controlado**: la
+pagina guarda el punto y lo pasa en `marker`; el grafico avisa los cambios
+por `onMarkerChange`. Asi la pagina lo puede borrar (al cambiar de
+variables o de modo, al salir de la ventana) sin saber que libreria dibuja.
+Sin `onMarkerChange` el grafico no se puede marcar.
+
+El punto se guarda como datos, no como posicion:
+- modo `time`: una variable y un instante, `{ variableId, t }`;
+- modo `xy`: el instante del par, `{ t }`.
+
+Un punto que no corresponde al modo, o cuya muestra no esta dibujada, no se
+muestra. Que hacer con el (borrarlo, reubicarlo) lo decide la pagina: ver
+`features/operation-viewer/services/chartMarker.ts`.
+
+En el adapter placeholder:
+- Clic en el area de dibujo: marca la muestra mas cercana en pantalla, de
+  cualquiera de las dos curvas (en px: con dos ejes Y, "cerca" es lo que se
+  ve cerca). Otro clic lo mueve; un clic sobre el punto (a menos de
+  `MARKER_HIT_RADIUS`) lo borra.
+- Teclado, con el `<svg>` enfocado (`tabIndex=0`): flechas a la muestra
+  anterior o siguiente de la misma curva, Esc lo borra.
+- Se dibuja dentro del `<svg>` (circulo, linea guia en modo tiempo y
+  etiqueta), asi el PNG lo incluye sin tocar `svgImage.ts`. La etiqueta va
+  del lado del punto que tenga lugar y nunca se sale del area de dibujo; su
+  ancho se estima por la cantidad de caracteres, porque `geometry.ts` no
+  tiene DOM para medir.
+- El valor se anuncia en una region `aria-live="polite"` fuera del `<svg>`
+  (no sale en el PNG).
+- La hora y los valores usan el formato del resto del visor (`format.ts`,
+  que el visor reexporta desde `services/instantValues`).
+
 ## Exportar imagen (`toImage()`)
 
 `ChartHandle.toImage({ title, subtitle })` devuelve el PNG del grafico

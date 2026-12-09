@@ -492,6 +492,51 @@ input[type="range"] {
   stroke-width: 2;
 }
 
+/* Punto marcado para leer su valor (tarea 8.4). Va dentro del <svg>, asi
+   que sale en el PNG; por eso todo es fill/stroke/font, que svgImage.ts
+   copia a la imagen. El circulo de modo tiempo lleva el color de su curva
+   (--series); el de X·Y, el neutro de la trayectoria. */
+.chart-interactive {
+  cursor: crosshair;
+  outline: none;
+}
+/* Como el borde con foco de la manija de la ventana (--ink): --focus-ring
+   es un halo translucido que como contorno fino no se ve. */
+.chart-interactive:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.chart-marker-guide {
+  stroke: var(--ink-2);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+.chart-marker-point {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.series-marker {
+  fill: var(--series);
+}
+.chart-marker-pair {
+  fill: var(--ink);
+}
+.chart-marker-label {
+  fill: var(--surface);
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+.chart-marker-title {
+  fill: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+.chart-marker-text {
+  fill: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
 /* Selector de modo del grafico (RealtimePage) */
 .bg-app {
   background-color: var(--bg);

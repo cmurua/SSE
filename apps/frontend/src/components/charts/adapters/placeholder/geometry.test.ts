@@ -3,7 +3,17 @@ import type { ChartPoint, ChartVariable } from "../../types";
 import {
   computeTimeChart,
   computeXYChart,
+  hitsMarker,
+  markerLabelPosition,
+  markerLabelSize,
+  MARKER_HIT_RADIUS,
+  nearestTimeSample,
+  nearestXYPair,
   pairByTimestamp,
+  placeTimeMarker,
+  placeXYMarker,
+  stepTimeMarker,
+  stepXYMarker,
   formatClock,
   formatTick,
   gapThreshold,
@@ -287,5 +297,138 @@ describe("computeXYChart", () => {
     };
     const chart = computeXYChart({ ...size, variables: [POT, REA], data })!;
     expect(chart.line.match(/M /g)).toHaveLength(2);
+  });
+});
+
+describe("punto marcado (tarea 8.4)", () => {
+  const size = { width: 800, height: 360 };
+
+  describe("modo tiempo", () => {
+    // Distinta unidad: cada una en su eje, Potencia abajo-arriba y
+    // Reactividad al reves, para que las curvas queden separadas.
+    const data = { POTM4: series([1, 2, 3, 4, 5]), REACTM4: series([50, 40, 30, 20, 10]) };
+    const chart = computeTimeChart({ ...size, variables: [POT, REA], data })!;
+    const pot = chart.series[0].samples;
+    const rea = chart.series[1].samples;
+
+    it("cada muestra visible tiene su posicion en pantalla", () => {
+      expect(pot).toHaveLength(5);
+      expect(pot[0]).toMatchObject({ t: T0, v: 1 });
+      expect(pot[4].x).toBeGreaterThan(pot[0].x);
+      // Potencia sube: en pantalla, y baja.
+      expect(pot[4].y).toBeLessThan(pot[0].y);
+    });
+
+    it("marca la muestra mas cercana en pantalla, de cualquiera de las dos curvas", () => {
+      expect(nearestTimeSample(chart, pot[1].x + 3, pot[1].y - 2)).toEqual({ variableId: "POTM4", t: T0 + 1000 });
+      expect(nearestTimeSample(chart, rea[3].x - 2, rea[3].y + 3)).toEqual({ variableId: "REACTM4", t: T0 + 3000 });
+    });
+
+    it("un clic fuera del area de dibujo (en los ejes) no marca nada", () => {
+      expect(nearestTimeSample(chart, chart.plot.left - 10, pot[0].y)).toBeNull();
+    });
+
+    it("ubica el punto sobre su muestra, con la variable", () => {
+      const placed = placeTimeMarker(chart, { variableId: "REACTM4", t: T0 + 2000 });
+      expect(placed).toMatchObject({ name: "Reactividad", unit: "pcm", v: 30, seriesIndex: 1 });
+      expect(placed).toMatchObject({ x: rea[2].x, y: rea[2].y });
+    });
+
+    it("un punto que no esta dibujado no se ubica", () => {
+      expect(placeTimeMarker(chart, { variableId: "REACTM4", t: T0 + 60_000 })).toBeNull();
+      expect(placeTimeMarker(chart, { variableId: "OTRA", t: T0 })).toBeNull();
+    });
+
+    it("en vivo el punto queda sobre su muestra y avanza con la ventana", () => {
+      const window = { ...size, variables: [POT], timeWindowMs: 10_000 };
+      const before = computeTimeChart({ ...window, data: { POTM4: series([1, 2, 3, 4, 5]) } })!;
+      const after = computeTimeChart({ ...window, data: { POTM4: series([1, 2, 3, 4, 5, 6, 7]) } })!;
+      const marker = { variableId: "POTM4", t: T0 + 2000 };
+      expect(placeTimeMarker(after, marker)!.x).toBeLessThan(placeTimeMarker(before, marker)!.x);
+      // Cuando sale por la izquierda ya no esta dibujado.
+      const later = computeTimeChart({ ...window, data: { POTM4: series(Array(20).fill(1)) } })!;
+      expect(placeTimeMarker(later, marker)).toBeNull();
+    });
+
+    it("las flechas recorren las muestras de la curva del punto y se detienen en los extremos", () => {
+      const marker = { variableId: "REACTM4", t: T0 + 3000 };
+      expect(stepTimeMarker(chart, marker, 1)).toEqual({ variableId: "REACTM4", t: T0 + 4000 });
+      expect(stepTimeMarker(chart, marker, -1)).toEqual({ variableId: "REACTM4", t: T0 + 2000 });
+      const last = { variableId: "REACTM4", t: T0 + 4000 };
+      expect(stepTimeMarker(chart, last, 1)).toEqual(last);
+    });
+
+    it("sin punto, la flecha izquierda marca la ultima muestra de A y la derecha la primera", () => {
+      expect(stepTimeMarker(chart, null, -1)).toEqual({ variableId: "POTM4", t: T0 + 4000 });
+      expect(stepTimeMarker(chart, null, 1)).toEqual({ variableId: "POTM4", t: T0 });
+    });
+  });
+
+  describe("modo X·Y", () => {
+    // Reactividad le falta el instante 2: ese no forma par.
+    const reactivity = series([10, 20, 30, 40]).filter((p) => p.t !== T0 + 2000);
+    const chart = computeXYChart({
+      ...size,
+      variables: [POT, REA],
+      data: { POTM4: series([1, 2, 3, 4]), REACTM4: reactivity },
+    })!;
+
+    it("los pares dibujados tienen los dos valores y su posicion", () => {
+      expect(chart.pairs.map((p) => p.t)).toEqual([T0, T0 + 1000, T0 + 3000]);
+      expect(chart.pairs[1]).toMatchObject({ a: 2, b: 20 });
+    });
+
+    it("marca el par mas cercano en pantalla", () => {
+      const pair = chart.pairs[2];
+      expect(nearestXYPair(chart, pair.x - 4, pair.y + 4)).toEqual({ t: T0 + 3000 });
+      expect(nearestXYPair(chart, chart.plot.left - 5, pair.y)).toBeNull();
+    });
+
+    it("ubica el par del instante marcado, o nada si ese instante no tiene par", () => {
+      expect(placeXYMarker(chart, { t: T0 + 1000 })).toMatchObject({ a: 2, b: 20 });
+      expect(placeXYMarker(chart, { t: T0 + 2000 })).toBeNull();
+    });
+
+    it("las flechas recorren los pares en orden de tiempo", () => {
+      expect(stepXYMarker(chart, { t: T0 + 1000 }, 1)).toEqual({ t: T0 + 3000 });
+      expect(stepXYMarker(chart, { t: T0 }, -1)).toEqual({ t: T0 });
+      expect(stepXYMarker(chart, null, -1)).toEqual({ t: T0 + 3000 });
+    });
+  });
+
+  it("un clic a menos del radio del punto cae sobre el", () => {
+    expect(hitsMarker({ x: 100, y: 100 }, 100 + MARKER_HIT_RADIUS - 1, 100)).toBe(true);
+    expect(hitsMarker({ x: 100, y: 100 }, 100 + MARKER_HIT_RADIUS + 1, 100)).toBe(false);
+  });
+
+  describe("etiqueta", () => {
+    const plot = { left: 64, top: 16, width: 712, height: 302 };
+    const box = markerLabelSize(["Potencia", "X: 14:03:27", "Y: 5.123 W"]);
+
+    it("el tamano crece con la linea mas larga y con la cantidad de lineas", () => {
+      const wider = markerLabelSize(["Potencia", "X: 14:03:27", "Y: 5.123 W con texto largo"]);
+      const taller = markerLabelSize(["Potencia", "X: 14:03:27", "Y: 5.123 W", "Hora: 14:03:27"]);
+      expect(wider.width).toBeGreaterThan(box.width);
+      expect(taller.height).toBeGreaterThan(box.height);
+    });
+
+    it("va a la derecha y arriba del punto si hay lugar", () => {
+      const at = markerLabelPosition({ x: 300, y: 200 }, box, plot);
+      expect(at.x).toBeGreaterThan(300);
+      expect(at.y + box.height).toBeLessThan(200);
+    });
+
+    it("cerca del borde derecho pasa a la izquierda, y cerca del borde de arriba, abajo", () => {
+      const at = markerLabelPosition({ x: plot.left + plot.width - 5, y: plot.top + 5 }, box, plot);
+      expect(at.x + box.width).toBeLessThan(plot.left + plot.width - 5);
+      expect(at.y).toBeGreaterThan(plot.top + 5);
+    });
+
+    it("nunca se sale del area de dibujo", () => {
+      const huge = { width: plot.width + 100, height: 40 };
+      const at = markerLabelPosition({ x: plot.left + 10, y: plot.top + plot.height - 2 }, huge, plot);
+      expect(at.x).toBeGreaterThanOrEqual(plot.left);
+      expect(at.y + huge.height).toBeLessThanOrEqual(plot.top + plot.height);
+    });
   });
 });
