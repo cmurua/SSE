@@ -37,5 +37,10 @@
     "seconds": "{{value}} s",
     "minutes": "{{value}} min"
   },
+  "scroll": {
+    "label": "Desplazar el gráfico en el tiempo",
+    "valueText": "de {{from}} a {{to}}",
+    "nothingMore": "No hay más datos guardados que los que se ven."
+  },
   "statsWindow": "Mín, promedio y máx de los últimos 5 minutos"
 }

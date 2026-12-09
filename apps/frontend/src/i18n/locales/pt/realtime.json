@@ -37,5 +37,10 @@
     "seconds": "{{value}} s",
     "minutes": "{{value}} min"
   },
+  "scroll": {
+    "label": "Rolar o gráfico no tempo",
+    "valueText": "de {{from}} a {{to}}",
+    "nothingMore": "Não há mais dados guardados além dos que são exibidos."
+  },
   "statsWindow": "Mín, média e máx dos últimos 5 minutos"
 }

@@ -16,6 +16,12 @@
 // segun se elija. El buffer guarda siempre 5 min; la ventana es solo de
 // presentacion, igual que el modo.
 //
+// Barra de desplazamiento (tarea 8.2): recorre esos 5 min. Moverla hacia
+// atras detiene la vista: el grafico queda quieto aunque lleguen muestras,
+// mientras la franja, el panel del nucleo y el valor instantaneo siguen
+// mostrando lo ultimo. Mirar la pantalla con la vista detenida sigue contando
+// como actividad (D1).
+//
 // Mirar el grafico en vivo cuenta como actividad del usuario (ADR 0007, D1):
 // con cada muestra que llega, si la pestana esta visible, la pantalla avisa
 // markActivity() y la sesion no se cierra por inactividad.
@@ -44,14 +50,22 @@ import {
 import { DEFAULT_SELECTION } from "@/features/operation-viewer/services/variableSelection";
 import { markActivity } from "@/features/auth/services/activity";
 import { LiveOperationStrip } from "../components/LiveOperationStrip";
+import { LiveScrollbar } from "../components/LiveScrollbar";
 import { LiveWindowSelector } from "../components/LiveWindowSelector";
 import { useLatencyProbe } from "../hooks/useLatencyProbe";
 import { useReactorState } from "../hooks/useReactorState";
 import { useRealtimeSocket, type RealtimeSnapshot } from "../hooks/useRealtimeSocket";
 import { dataFreshness } from "../services/dataFreshness";
 import {
+  dataSpan,
   DEFAULT_LIVE_WINDOW_MS,
+  FOLLOW_LIVE,
+  isFollowing,
   liveWindowText,
+  seriesUpTo,
+  viewEnd,
+  withWindow,
+  type LiveView,
   type LiveWindowMs,
 } from "../services/liveViewport";
 import {
@@ -75,10 +89,24 @@ export function RealtimePage() {
   const [preferredMode, setPreferredMode] = useState<ChartMode>("time");
   // La ventana tambien: el buffer guarda 5 min sea cual sea.
   const [windowMs, setWindowMs] = useState<LiveWindowMs>(DEFAULT_LIVE_WINDOW_MS);
+  const streamId = streamOperationId(state);
   const realtime = useRealtimeSocket({
-    operationId: streamOperationId(state),
+    operationId: streamId,
     variables: selection,
   });
+  // Siguiendo el vivo o detenida (tarea 8.2). Se guarda con su operacion:
+  // con otra operacion el buffer arranca de cero y la vista vuelve al vivo.
+  const [savedView, setSavedView] = useState<{ operationId: string | null; view: LiveView }>({
+    operationId: null,
+    view: FOLLOW_LIVE,
+  });
+  const liveView = savedView.operationId === streamId ? savedView.view : FOLLOW_LIVE;
+  const setLiveView = (next: LiveView) => setSavedView({ operationId: streamId, view: next });
+  // Otras variables no tienen historia en el buffer: se vuelve al vivo.
+  const changeSelection = (next: string[]) => {
+    setSelection(next);
+    setLiveView(FOLLOW_LIVE);
+  };
   // Con el panel del nucleo llegan muestras aunque no haya nada elegido.
   const hasSelection = selection.length > 0 || realtime.always.length > 0;
 
@@ -105,11 +133,13 @@ export function RealtimePage() {
       {screen === "available" && (
         <RealtimeAvailable
           selection={selection}
-          onSelectionChange={setSelection}
+          onSelectionChange={changeSelection}
           preferredMode={preferredMode}
           onModeChange={setPreferredMode}
           windowMs={windowMs}
           onWindowChange={setWindowMs}
+          liveView={liveView}
+          onLiveViewChange={setLiveView}
           realtime={realtime}
           hasSelection={hasSelection}
           // La operacion la informa el servidor del stream; mientras no
@@ -134,6 +164,8 @@ function RealtimeAvailable({
   onModeChange,
   windowMs,
   onWindowChange,
+  liveView,
+  onLiveViewChange,
   realtime,
   hasSelection,
   operationId,
@@ -145,6 +177,8 @@ function RealtimeAvailable({
   onModeChange: (mode: ChartMode) => void;
   windowMs: LiveWindowMs;
   onWindowChange: (windowMs: LiveWindowMs) => void;
+  liveView: LiveView;
+  onLiveViewChange: (view: LiveView) => void;
   realtime: RealtimeSnapshot;
   hasSelection: boolean;
   operationId: string | null;
@@ -182,10 +216,27 @@ function RealtimeAvailable({
   );
 
   const chartRef = useRef<ChartHandle>(null);
-  const chartVariableIds = chartVariables.map(({ id }) => id);
+  const chartVariableIds = useMemo(() => chartVariables.map(({ id }) => id), [chartVariables]);
+
+  // Tramo que se ve (tarea 8.2). Detenida, el grafico recibe solo hasta el
+  // borde derecho y el eje fijo, asi no se mueve con las muestras nuevas.
+  const span = useMemo(() => dataSpan(realtime.series, chartVariableIds), [realtime.series, chartVariableIds]);
+  const following = isFollowing(liveView, span, windowMs);
+  const end = viewEnd(liveView, span, windowMs);
+  const chartData = useMemo(
+    () => (following || end === null ? realtime.series : seriesUpTo(realtime.series, chartVariableIds, end)),
+    [following, end, realtime.series, chartVariableIds],
+  );
+  const changeWindow = (next: LiveWindowMs) => {
+    onLiveViewChange(withWindow(liveView, span, next));
+    onWindowChange(next);
+  };
+  // Lo que dice el PNG: hasta la ultima muestra, o hasta donde se detuvo.
+  const shownUntil = following ? realtime.lastSampleAt : end;
+
   const exportPng = () => {
     // Se fija al hacer click: el grafico sigue avanzando mientras se genera.
-    const liveWindow = liveExportWindow(startedAt, realtime.lastSampleAt, windowMs);
+    const liveWindow = liveExportWindow(startedAt, shownUntil, windowMs);
     return exportChartImage({
       chart: chartRef.current,
       image: {
@@ -193,7 +244,7 @@ function RealtimeAvailable({
         subtitle: t("common:viewer.export.image.liveWindow", {
           variables: chartVariableIds.join(", "),
           window: liveWindowText(t, windowMs),
-          until: realtime.lastSampleAt === null ? "—" : formatTime(realtime.lastSampleAt),
+          until: shownUntil === null ? "—" : formatTime(shownUntil),
         }),
       },
       fileName: exportFileName({
@@ -250,7 +301,7 @@ function RealtimeAvailable({
               inlineHint={false}
               stretch
             />
-            <LiveWindowSelector windowMs={windowMs} onChange={onWindowChange} />
+            <LiveWindowSelector windowMs={windowMs} onChange={changeWindow} />
           </div>
           <div className="w-full sm:w-auto sm:ml-auto">
             <ExportButtons
@@ -263,12 +314,14 @@ function RealtimeAvailable({
         <ChartRenderer
           ref={chartRef}
           variables={chartVariables}
-          data={realtime.series}
+          data={chartData}
           mode={mode}
           title={t(`common:viewer.mode.${mode}`)}
           height={360}
           timeWindowMs={windowMs}
+          timeDomain={following || end === null ? undefined : [end - windowMs, end]}
         />
+        <LiveScrollbar span={span} windowMs={windowMs} view={liveView} onChange={onLiveViewChange} />
         <InstantValuePanel
           variables={selectedVariables}
           values={instantValues}

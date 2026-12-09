@@ -341,6 +341,48 @@ input[type="range"] {
   transform: translate(-50%, -50%) scale(1.1);
 }
 
+/* Barra de desplazamiento del grafico en vivo (tarea 8.2). La manija es una
+   barra del ancho de la ventana visible sobre el riel de lo guardado. */
+.live-scroll {
+  position: relative;
+  height: 1.5rem;
+  user-select: none;
+  touch-action: none;
+  cursor: pointer;
+}
+.live-scroll.is-disabled {
+  cursor: default;
+}
+.live-scroll-track,
+.live-scroll-thumb {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 10px;
+  border-radius: 9999px;
+}
+.live-scroll-track {
+  left: 0;
+  right: 0;
+  background: var(--line);
+}
+.live-scroll-thumb {
+  min-width: 12px;
+  background: var(--green-800);
+  cursor: grab;
+}
+.live-scroll-thumb:active {
+  cursor: grabbing;
+}
+.live-scroll-thumb:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px var(--focus-ring);
+}
+.live-scroll.is-disabled .live-scroll-thumb {
+  background: var(--line-2);
+  cursor: default;
+}
+
 /* Variable A / B (ver components/charts/series.ts). series-a / series-b
    fijan --series en el elemento; las demas clases la usan, asi un mismo
    componente sirve para las dos variables. Van al final del archivo para
