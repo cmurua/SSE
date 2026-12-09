@@ -160,17 +160,19 @@ scripts/docs/capture_help_screenshots.py                          # en espanol
 scripts/docs/capture_help_screenshots.py --lang en --lang pt      # con sufijo -en y -pt
 ```
 
-- Necesita el stack levantado con un token de desarrollo vigente
-  (`apps/frontend/README.md`) y Firefox con geckodriver (en Ubuntu, el snap
-  de Firefox trae los dos).
+- Necesita el stack de desarrollo levantado (`scripts/dev/up.sh`) y
+  Firefox con geckodriver (en Ubuntu, el snap de Firefox trae los dos).
+  Ingresa al SSE con el CAS simulado, como el usuario de prueba `mgonzalez`
+  (otro con `--user`).
 - Usa el simulador de la FPGA: arranca una operacion si no habia, espera a
   que el grafico tenga datos (75 s, `--chart-seconds`) y al final la detiene
   para "Tiempo Real no disponible". Si habia una abierta, arranca otra al
   terminar.
 - Para encontrar cada parte de la pantalla usa atributos `data-panel`,
-  `data-mode` y `data-variable` de los componentes, que no cambian con el
-  idioma ni con el estilo.
-- Tarda alrededor de un minuto y medio. Despues de cambiar la interfaz,
+  `data-mode`, `data-variable`, `data-window`, `data-scroll-thumb` y
+  `data-live-toggle` de los componentes, que no cambian con el idioma ni con
+  el estilo.
+- Tarda alrededor de un minuto y medio por idioma. Despues de cambiar la interfaz,
   volver a correrlo y regenerar el PDF.
 
 Para sumar una captura: agregarla a `capture()` en el script, con el nombre

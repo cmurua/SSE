@@ -58,7 +58,12 @@ Debajo está el mismo visor que en Tiempo Real (ver la sección Tiempo real):
 - los modos **`Variable vs. tiempo`** y **`Variable vs. variable`**;
 - el **panel del núcleo**, con las barras de control y el nivel de
   moderador;
-- el **valor instantáneo** de cada variable elegida.
+- el **valor instantáneo** de cada variable elegida;
+- el **punto marcado**, para leer el valor de una muestra (ver "Marcar un
+  punto", más abajo).
+
+La ventana visible y la barra de desplazamiento son solo de Tiempo Real:
+acá el tramo que se ve es la ventana de análisis.
 
 La diferencia es que acá el panel del núcleo y los valores instantáneos
 muestran el instante en que está el **cursor** de la reproducción, y el
@@ -111,13 +116,31 @@ y los valores instantáneos acompañan al cursor.
 
 La reproducción se detiene al llegar al final de la ventana.
 
+## Marcar un punto
+
+Como en Tiempo Real, un clic sobre el gráfico marca la muestra más cercana
+y muestra su valor en una etiqueta; otro clic lo mueve, y un clic sobre el
+punto o Esc lo borra. Con el gráfico enfocado, las flechas ← y → pasan a la
+muestra anterior o siguiente. La etiqueta y el uso del teclado se explican
+en "Marcar un punto", en la sección Tiempo real.
+
+En Históricos, además:
+
+- el punto se borra al cambiar de variables o de modo, o si queda fuera de
+  la ventana de análisis;
+- si el gráfico muestra promedios (ventanas largas) y se mueve la ventana,
+  el punto pasa a la muestra más cercana en lugar de perderse;
+- durante la reproducción, un punto marcado más adelante que el cursor no se
+  ve hasta que el cursor lo alcanza.
+
 ## Exportación
 
 Arriba del gráfico hay dos botones:
 
 - **`Exportar PNG`**: descarga una imagen del gráfico **tal como se ve**:
   desde el inicio de la ventana hasta el cursor. La imagen lleva la
-  operación, las variables, la ventana y la posición del cursor.
+  operación, las variables, la ventana y la posición del cursor. Si se ve
+  un punto marcado, la imagen lo incluye con su etiqueta.
 - **`Exportar tabla`**: descarga un archivo **CSV** con **todas las
   muestras de la ventana entera** (no solo hasta el cursor, y sin promediar),
   con las variables elegidas. Si no hay ninguna elegida, incluye las 34

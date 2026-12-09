@@ -58,7 +58,12 @@ Below is the same viewer as in Real Time (see the Real Time section):
 - the **variable selector**, with up to 2 variables at a time;
 - the **`Variable vs. time`** and **`Variable vs. variable`** modes;
 - the **core panel**, with the control rods and the moderator level;
-- the **instant value** of each chosen variable.
+- the **instant value** of each chosen variable;
+- the **marked point**, to read the value of a sample (see "Marking a
+  point", below).
+
+The visible window and the scroll bar are only in Real Time: here the
+stretch shown is the analysis window.
 
 The difference is that here the core panel and the instant values show the
 moment where the playback **cursor** is, and the minimum, average and
@@ -108,13 +113,31 @@ instant values follow the cursor.
 
 Playback stops when it reaches the end of the window.
 
+## Marking a point
+
+As in Real Time, a click on the chart marks the closest sample and shows its
+value in a label; another click moves it, and a click on the point or Esc
+clears it. With the chart focused, the ← and → arrows go to the previous or
+next sample. The label and the keyboard use are explained in "Marking a
+point", in the Real Time section.
+
+In History, also:
+
+- the point is cleared when you change the variables or the mode, or if it
+  falls outside the analysis window;
+- if the chart shows averages (long windows) and you move the window, the
+  point moves to the closest sample instead of being lost;
+- during playback, a point marked ahead of the cursor is not shown until the
+  cursor reaches it.
+
 ## Exporting
 
 Above the chart there are two buttons:
 
 - **`Export PNG`**: downloads an image of the chart **exactly as it looks**:
   from the start of the window up to the cursor. The image includes the
-  operation, the variables, the window and the cursor position.
+  operation, the variables, the window and the cursor position. If a marked
+  point is shown, the image includes it with its label.
 - **`Export table`**: downloads a **CSV** file with **all the samples of the
   whole window** (not only up to the cursor, and not averaged), with the
   chosen variables. If none is chosen, it includes all 34 reactor variables.

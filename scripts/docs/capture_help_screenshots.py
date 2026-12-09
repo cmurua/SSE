@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Saca las capturas de pantalla del instructivo de Ayuda (tarea 7.3).
+"""Saca las capturas de pantalla del instructivo de Ayuda (tareas 7.3 y 8.5).
 
 Recorre el SSE en un Firefox sin ventana (headless), como lo haria un
 usuario, y guarda cada captura en apps/frontend/src/content/help/img/ con el
@@ -10,8 +10,9 @@ vuelven a sacar con un comando en lugar de a mano.
     scripts/docs/capture_help_screenshots.py --lang en    # con sufijo -en
 
 Hace falta:
-- el stack levantado (`docker compose up`) con un token de desarrollo vigente
-  (apps/frontend/README.md, "Sesion de desarrollo");
+- el stack de desarrollo levantado (`scripts/dev/up.sh`), con el CAS
+  simulado: el script entra al SSE como un usuario de prueba (`mgonzalez`;
+  otro se indica con --user);
 - Firefox y geckodriver instalados (en Ubuntu: `snap install firefox` trae
   los dos). Otro geckodriver se indica con --geckodriver.
 
@@ -101,6 +102,13 @@ class Browser:
     def click(self, css: str) -> None:
         self._call("POST", self._s(f"/element/{self.wait_for(css)}/click"), {})
 
+    def keys(self, css: str, text: str) -> None:
+        """Teclas sobre el elemento, que antes recibe el foco."""
+        self._call("POST", self._s(f"/element/{self.wait_for(css)}/value"), {"text": text})
+
+    def url(self) -> str:
+        return self._call("GET", self._s("/url"))
+
     def shot_page(self, path: Path) -> None:
         """La pagina entera, no solo lo que entra en la ventana."""
         _save(path, self._call("GET", self._s("/moz/screenshot/full")))
@@ -158,6 +166,57 @@ def operation_open() -> bool:
 # --- Capturas -----------------------------------------------------------------
 
 
+# --- Sesion -------------------------------------------------------------------
+
+
+def login(browser: Browser, base_url: str, user: str) -> None:
+    """Ingresa como lo haria el usuario: boton Ingresar y, en el CAS
+    simulado, el usuario de prueba. La sesion queda en la cookie del SSE."""
+    browser.go(base_url + "/login")
+    browser.click('a[href*="/auth/login"]')
+    browser.click(f'button[name="preset"][value="{user}"]')
+    _wait(
+        lambda: browser.url().startswith(base_url) and "/login" not in browser.url(),
+        60,
+        f"no se pudo ingresar como {user!r} con el CAS simulado",
+    )
+
+
+# --- Capturas -----------------------------------------------------------------
+
+# Teclas de WebDriver (codigos de la especificacion W3C).
+PAGE_DOWN = "\ue00f"
+
+# Durante una captura, deja en la columna de Tiempo Real solo los controles,
+# el grafico y la barra de desplazamiento, sin estirarla al alto del selector
+# de variables. Es una hoja de estilos y no un cambio en los elementos para
+# que React no la deshaga al redibujar.
+ONLY_CHART_STYLE = """
+section:has(> [data-panel="live-scroll"]) {
+  align-self: start !important;
+}
+section:has(> [data-panel="live-scroll"])
+  > :not(:has([data-panel="chart-toolbar"])):not([data-panel="chart"]):not([data-panel="live-scroll"]) {
+  display: none !important;
+}
+"""
+
+
+def shot_live_chart(browser: Browser, path: Path) -> None:
+    """Controles, grafico y barra de desplazamiento de Tiempo Real, juntos."""
+    browser.js(
+        "const style = document.createElement('style');"
+        "style.id = 'help-shot'; style.textContent = arguments[0];"
+        "document.head.append(style);",
+        ONLY_CHART_STYLE,
+    )
+    time.sleep(0.5)
+    try:
+        browser.shot_element('section:has(> [data-panel="live-scroll"])', path)
+    finally:
+        browser.js("document.getElementById('help-shot').remove()")
+
+
 def capture(browser: Browser, base_url: str, lang: str, chart_seconds: int) -> None:
     def img(name: str) -> Path:
         return IMG_DIR / (f"{name}.png" if lang == "es" else f"{name}-{lang}.png")
@@ -175,6 +234,28 @@ def capture(browser: Browser, base_url: str, lang: str, chart_seconds: int) -> N
     browser.shot_page(img("tiempo-real-pantalla"))
     browser.shot_element('[data-panel="control-bars"]', img("tiempo-real-panel-nucleo"))
     browser.shot_element("header", img("introduccion-estado-reactor"))
+
+    # Vista detenida: ventana de 30 s, una ventana hacia atras (Av Pag sobre
+    # la barra, que responde como un input type="range"). El titulo dice
+    # "Viendo hasta..." y "En vivo" queda en gris.
+    browser.click('[data-window="30000"]')
+    time.sleep(1)
+    browser.keys("[data-scroll-thumb]", PAGE_DOWN)
+    time.sleep(2)
+    shot_live_chart(browser, img("tiempo-real-detenido"))
+
+    # Punto marcado: de nuevo en vivo, con 1 min, un clic en el medio del
+    # grafico marca la muestra mas cercana.
+    browser.click("[data-live-toggle]")
+    browser.click('[data-window="60000"]')
+    time.sleep(2)
+    browser.click('[data-panel="chart"] svg')
+    browser.wait_for("[data-chart-marker-label]", 10)
+    time.sleep(0.5)
+    browser.shot_element('[data-panel="chart"]', img("tiempo-real-punto"))
+
+    # Variable vs. variable, con la ventana inicial de 5 min.
+    browser.click('[data-window="300000"]')
     browser.click('[data-mode="xy"]')
     time.sleep(2)
     browser.shot_element('[data-panel="chart"]', img("tiempo-real-xy"))
@@ -208,6 +289,8 @@ def main() -> int:
     parser.add_argument("--lang", choices=LANGUAGES, action="append",
                         help="idioma de las capturas; se puede repetir (por defecto, es)")
     parser.add_argument("--base-url", default="http://localhost:5173")
+    parser.add_argument("--user", default="mgonzalez",
+                        help="usuario de prueba del CAS simulado con el que se ingresa")
     parser.add_argument("--geckodriver", default=shutil.which("geckodriver") or "geckodriver")
     parser.add_argument("--chart-seconds", type=int, default=75,
                         help="cuanto esperar en Tiempo Real para que el grafico tenga datos")
@@ -221,6 +304,7 @@ def main() -> int:
 
     browser = Browser(args.geckodriver)
     try:
+        login(browser, args.base_url, args.user)
         for lang in languages:
             print(f"Capturas en {lang}:")
             capture(browser, args.base_url, lang, args.chart_seconds)
