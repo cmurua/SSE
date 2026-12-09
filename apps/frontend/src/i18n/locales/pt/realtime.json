@@ -31,5 +31,11 @@
       "staleFor": "há {{seconds}} s sem amostras"
     }
   },
+  "window": {
+    "label": "Últimos",
+    "aria": "Tempo exibido no gráfico",
+    "seconds": "{{value}} s",
+    "minutes": "{{value}} min"
+  },
   "statsWindow": "Mín, média e máx dos últimos 5 minutos"
 }

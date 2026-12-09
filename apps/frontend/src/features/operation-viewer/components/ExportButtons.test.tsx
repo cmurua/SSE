@@ -84,3 +84,10 @@ describe("exportFailure", () => {
     );
   });
 });
+
+describe("ExportButtons con stretch (Tiempo Real)", () => {
+  it("en pantallas chicas el PNG ocupa todo el ancho; sin stretch, como siempre", () => {
+    expect(button(render({ stretch: true }), "png")).toContain("flex-1 sm:flex-none");
+    expect(button(render(), "png")).not.toContain("flex-1");
+  });
+});

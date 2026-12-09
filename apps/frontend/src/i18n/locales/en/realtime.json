@@ -31,5 +31,11 @@
       "staleFor": "no samples for {{seconds}} s"
     }
   },
+  "window": {
+    "label": "Last",
+    "aria": "Time shown on the chart",
+    "seconds": "{{value}} s",
+    "minutes": "{{value}} min"
+  },
   "statsWindow": "Min, average and max over the last 5 minutes"
 }
