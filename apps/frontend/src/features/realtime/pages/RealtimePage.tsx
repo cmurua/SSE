@@ -12,6 +12,10 @@
 // Exportar PNG (tarea 5.8): la imagen del grafico en vivo tal como se ve, con
 // la ventana medida desde el inicio de la operacion.
 //
+// Ventana visible (tarea 8.1): el grafico muestra los ultimos 10 s a 5 min,
+// segun se elija. El buffer guarda siempre 5 min; la ventana es solo de
+// presentacion, igual que el modo.
+//
 // Mirar el grafico en vivo cuenta como actividad del usuario (ADR 0007, D1):
 // con cada muestra que llega, si la pestana esta visible, la pantalla avisa
 // markActivity() y la sesion no se cierra por inactividad.
@@ -23,7 +27,7 @@ import type { ChartHandle, ChartMode, ChartVariable } from "@/components/charts/
 import { IAlert } from "@/components/icons";
 import { useVariableCatalog } from "@/hooks/useVariableCatalog";
 import type { RealtimeError } from "@/types/realtime";
-import { ChartModeToggle } from "@/features/operation-viewer/components/ChartModeToggle";
+import { ChartModeGroup } from "@/features/operation-viewer/components/ChartModeToggle";
 import { ControlBarsPanel } from "@/features/operation-viewer/components/ControlBarsPanel";
 import { ExportButtons } from "@/features/operation-viewer/components/ExportButtons";
 import { InstantValuePanel } from "@/features/operation-viewer/components/InstantValuePanel";
@@ -40,11 +44,16 @@ import {
 import { DEFAULT_SELECTION } from "@/features/operation-viewer/services/variableSelection";
 import { markActivity } from "@/features/auth/services/activity";
 import { LiveOperationStrip } from "../components/LiveOperationStrip";
+import { LiveWindowSelector } from "../components/LiveWindowSelector";
 import { useLatencyProbe } from "../hooks/useLatencyProbe";
 import { useReactorState } from "../hooks/useReactorState";
 import { useRealtimeSocket, type RealtimeSnapshot } from "../hooks/useRealtimeSocket";
 import { dataFreshness } from "../services/dataFreshness";
-import { REALTIME_WINDOW_MS } from "../services/realtimeBuffer";
+import {
+  DEFAULT_LIVE_WINDOW_MS,
+  liveWindowText,
+  type LiveWindowMs,
+} from "../services/liveViewport";
 import {
   countsAsLiveViewing,
   liveExportWindow,
@@ -64,6 +73,8 @@ export function RealtimePage() {
   // El modo es solo de presentacion: no se le pasa al hook, asi que
   // cambiarlo no toca la conexion ni el buffer.
   const [preferredMode, setPreferredMode] = useState<ChartMode>("time");
+  // La ventana tambien: el buffer guarda 5 min sea cual sea.
+  const [windowMs, setWindowMs] = useState<LiveWindowMs>(DEFAULT_LIVE_WINDOW_MS);
   const realtime = useRealtimeSocket({
     operationId: streamOperationId(state),
     variables: selection,
@@ -97,6 +108,8 @@ export function RealtimePage() {
           onSelectionChange={setSelection}
           preferredMode={preferredMode}
           onModeChange={setPreferredMode}
+          windowMs={windowMs}
+          onWindowChange={setWindowMs}
           realtime={realtime}
           hasSelection={hasSelection}
           // La operacion la informa el servidor del stream; mientras no
@@ -119,6 +132,8 @@ function RealtimeAvailable({
   onSelectionChange,
   preferredMode,
   onModeChange,
+  windowMs,
+  onWindowChange,
   realtime,
   hasSelection,
   operationId,
@@ -128,6 +143,8 @@ function RealtimeAvailable({
   onSelectionChange: (selection: string[]) => void;
   preferredMode: ChartMode;
   onModeChange: (mode: ChartMode) => void;
+  windowMs: LiveWindowMs;
+  onWindowChange: (windowMs: LiveWindowMs) => void;
   realtime: RealtimeSnapshot;
   hasSelection: boolean;
   operationId: string | null;
@@ -168,14 +185,14 @@ function RealtimeAvailable({
   const chartVariableIds = chartVariables.map(({ id }) => id);
   const exportPng = () => {
     // Se fija al hacer click: el grafico sigue avanzando mientras se genera.
-    const liveWindow = liveExportWindow(startedAt, realtime.lastSampleAt, REALTIME_WINDOW_MS);
+    const liveWindow = liveExportWindow(startedAt, realtime.lastSampleAt, windowMs);
     return exportChartImage({
       chart: chartRef.current,
       image: {
         title: t("common:viewer.export.image.titleLive", { id: operationId ?? "—" }),
         subtitle: t("common:viewer.export.image.liveWindow", {
           variables: chartVariableIds.join(", "),
-          minutes: REALTIME_WINDOW_MS / 60_000,
+          window: liveWindowText(t, windowMs),
           until: realtime.lastSampleAt === null ? "—" : formatTime(realtime.lastSampleAt),
         }),
       },
@@ -218,16 +235,28 @@ function RealtimeAvailable({
         />
         {realtime.error && <SubscribeError error={realtime.error} />}
         <ControlBarsPanel catalog={catalog.data} snapshot={controlBarsSnapshot} />
+        {/* Modo y ventana en una tarjeta, y el PNG a la derecha. En pantallas
+            chicas cada cosa ocupa todo el ancho, una debajo de la otra. El
+            aviso del X·Y va como tooltip para que todo entre en una linea. */}
         <div className="flex flex-wrap items-center gap-3">
-          <ChartModeToggle
-            mode={mode}
-            xyAvailable={chartVariables.length >= 2}
-            onChange={onModeChange}
-          />
-          <div className="ml-auto">
+          <div
+            data-panel="chart-toolbar"
+            className="card flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 w-full sm:w-auto"
+          >
+            <ChartModeGroup
+              mode={mode}
+              xyAvailable={chartVariables.length >= 2}
+              onChange={onModeChange}
+              inlineHint={false}
+              stretch
+            />
+            <LiveWindowSelector windowMs={windowMs} onChange={onWindowChange} />
+          </div>
+          <div className="w-full sm:w-auto sm:ml-auto">
             <ExportButtons
               onExportPng={exportPng}
               pngAvailable={hasPoints(chartVariableIds, realtime.series)}
+              stretch
             />
           </div>
         </div>
@@ -238,7 +267,7 @@ function RealtimeAvailable({
           mode={mode}
           title={t(`common:viewer.mode.${mode}`)}
           height={360}
-          timeWindowMs={REALTIME_WINDOW_MS}
+          timeWindowMs={windowMs}
         />
         <InstantValuePanel
           variables={selectedVariables}

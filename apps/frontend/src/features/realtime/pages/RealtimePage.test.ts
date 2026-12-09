@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
 import { LANGUAGES } from "@/i18n/languages";
 import type { DataFreshness } from "../services/dataFreshness";
+import { liveWindowText } from "../services/liveViewport";
 import {
   countsAsLiveViewing,
   liveExportWindow,
@@ -68,6 +69,11 @@ describe("realtimeScreen", () => {
     "realtime:operation.freshness.waiting",
     "realtime:operation.freshness.idle",
     "realtime:statsWindow",
+    "realtime:window.label",
+    "realtime:window.aria",
+    "realtime:window.seconds",
+    "realtime:window.minutes",
+    "common:viewer.export.image.liveWindow",
     "common:chart.empty.title",
     "common:chart.empty.lead",
     "common:chart.waiting",
@@ -97,6 +103,11 @@ describe("liveExportWindow (nombre del PNG en vivo)", () => {
 
   it("los ultimos 5 min hasta la ultima muestra, desde el inicio de la operacion", () => {
     expect(liveExportWindow(STARTED, at(3600), 300_000)).toEqual({ start: 3300, end: 3600 });
+  });
+
+  it("con una ventana corta, solo ese tramo (tarea 8.1)", () => {
+    expect(liveExportWindow(STARTED, at(3600), 10_000)).toEqual({ start: 3590, end: 3600 });
+    expect(liveExportWindow(STARTED, at(3600), 120_000)).toEqual({ start: 3480, end: 3600 });
   });
 
   it("no empieza antes de la operacion", () => {
@@ -144,4 +155,29 @@ describe("countsAsLiveViewing (actividad por visualizacion en vivo, D1)", () => 
       );
     },
   );
+});
+
+describe("subtitulo del PNG en vivo (tarea 8.1)", () => {
+  it("dice la ventana elegida, en segundos o en minutos", () => {
+    const t = i18n.getFixedT("es");
+    const subtitle = (ms: number) =>
+      t("common:viewer.export.image.liveWindow", {
+        variables: "POT, TEMP",
+        window: liveWindowText(t, ms),
+        until: "14:32:10",
+      });
+    expect(subtitle(10_000)).toBe("POT, TEMP · últimos 10 s, hasta las 14:32:10");
+    expect(subtitle(120_000)).toBe("POT, TEMP · últimos 2 min, hasta las 14:32:10");
+  });
+
+  it.each(LANGUAGES)("en %s no queda ninguna variable sin reemplazar", (lng) => {
+    const t = i18n.getFixedT(lng);
+    const text = t("common:viewer.export.image.liveWindow", {
+      variables: "POT",
+      window: liveWindowText(t, 30_000),
+      until: "14:32:10",
+    });
+    expect(text).toContain("30 s");
+    expect(text).not.toContain("{{");
+  });
 });

@@ -87,7 +87,7 @@
         "title": "Operación {{id}} · {{name}}",
         "titleLive": "Operación {{id}} · Tiempo Real",
         "historicalWindow": "{{variables}} · ventana {{from}}–{{to}} min · t = {{cursor}} min",
-        "liveWindow": "{{variables}} · últimos {{minutes}} min, hasta las {{until}}"
+        "liveWindow": "{{variables}} · últimos {{window}}, hasta las {{until}}"
       }
     }
   },

@@ -16,9 +16,12 @@ export interface ExportButtonsProps {
   onExportCsv?: () => Promise<void>;
   /** false = en lugar del grafico hay un mensaje: no hay imagen que sacar. */
   pngAvailable: boolean;
+  /** En pantallas chicas, el boton del PNG ocupa todo el ancho (Tiempo Real,
+   *  debajo de la tarjeta del modo y la ventana). */
+  stretch?: boolean;
 }
 
-export function ExportButtons({ onExportPng, onExportCsv, pngAvailable }: ExportButtonsProps) {
+export function ExportButtons({ onExportPng, onExportCsv, pngAvailable, stretch }: ExportButtonsProps) {
   const [busy, setBusy] = useState<ExportKind | null>(null);
   const [failed, setFailed] = useState<ExportFailure | null>(null);
 
@@ -40,6 +43,7 @@ export function ExportButtons({ onExportPng, onExportCsv, pngAvailable }: Export
       busy={busy}
       failed={failed}
       pngAvailable={pngAvailable}
+      stretch={stretch}
       onPng={() => void run("png", onExportPng)}
       onCsv={onExportCsv && (() => void run("csv", onExportCsv))}
     />
@@ -54,15 +58,23 @@ export interface ExportButtonsViewProps {
   pngAvailable: boolean;
   onPng: () => void;
   onCsv?: () => void;
+  stretch?: boolean;
 }
 
 /** Sin estado, para probar cada caso sin DOM. */
-export function ExportButtonsView({ busy, failed, pngAvailable, onPng, onCsv }: ExportButtonsViewProps) {
+export function ExportButtonsView({
+  busy,
+  failed,
+  pngAvailable,
+  onPng,
+  onCsv,
+  stretch = false,
+}: ExportButtonsViewProps) {
   const { t } = useTranslation("common");
   const working = busy !== null;
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className={"flex flex-col gap-1 " + (stretch ? "items-stretch sm:items-end" : "items-end")}>
       <div className="flex flex-wrap items-center gap-2">
         {onCsv && (
           <button
@@ -80,7 +92,10 @@ export function ExportButtonsView({ busy, failed, pngAvailable, onPng, onCsv }: 
         <button
           type="button"
           data-export="png"
-          className="btn-dark flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+          className={
+            "btn-dark flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed" +
+            (stretch ? " flex-1 sm:flex-none" : "")
+          }
           onClick={onPng}
           disabled={working || !pngAvailable}
           title={pngAvailable ? t("viewer.export.pngHint") : t("viewer.export.pngUnavailable")}
