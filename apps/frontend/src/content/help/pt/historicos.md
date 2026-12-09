@@ -58,7 +58,12 @@ Abaixo está o mesmo visualizador do Tempo Real (ver a seção Tempo real):
 - o **seletor de variáveis**, com até 2 variáveis ao mesmo tempo;
 - os modos **`Variável vs. tempo`** e **`Variável vs. variável`**;
 - o **painel do núcleo**, com as barras de controle e o nível do moderador;
-- o **valor instantâneo** de cada variável escolhida.
+- o **valor instantâneo** de cada variável escolhida;
+- o **ponto marcado**, para ler o valor de uma amostra (ver "Marcar um
+  ponto", mais abaixo).
+
+A janela visível e a barra de rolagem são só do Tempo Real: aqui o trecho
+exibido é a janela de análise.
 
 A diferença é que aqui o painel do núcleo e os valores instantâneos mostram
 o instante em que está o **cursor** da reprodução, e o mínimo, a média e o
@@ -109,13 +114,31 @@ valores instantâneos acompanham o cursor.
 
 A reprodução para ao chegar ao final da janela.
 
+## Marcar um ponto
+
+Como no Tempo Real, um clique sobre o gráfico marca a amostra mais próxima e
+mostra seu valor em um rótulo; outro clique o move, e um clique sobre o
+ponto ou Esc o apaga. Com o gráfico em foco, as setas ← e → passam à
+amostra anterior ou seguinte. O rótulo e o uso do teclado são explicados em
+"Marcar um ponto", na seção Tempo real.
+
+Em Históricos, além disso:
+
+- o ponto é apagado ao mudar de variáveis ou de modo, ou se fica fora da
+  janela de análise;
+- se o gráfico mostra médias (janelas longas) e a janela é movida, o ponto
+  passa à amostra mais próxima em vez de se perder;
+- durante a reprodução, um ponto marcado mais adiante que o cursor não
+  aparece até que o cursor o alcance.
+
 ## Exportação
 
 Acima do gráfico há dois botões:
 
 - **`Exportar PNG`**: baixa uma imagem do gráfico **exatamente como está**:
   do início da janela até o cursor. A imagem traz a operação, as variáveis,
-  a janela e a posição do cursor.
+  a janela e a posição do cursor. Se um ponto marcado estiver visível, a
+  imagem o inclui com seu rótulo.
 - **`Exportar tabela`**: baixa um arquivo **CSV** com **todas as amostras da
   janela inteira** (não só até o cursor, e sem médias), com as variáveis
   escolhidas. Se não houver nenhuma escolhida, inclui as 34 variáveis do

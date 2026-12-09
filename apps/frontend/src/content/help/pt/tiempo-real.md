@@ -14,8 +14,8 @@ A tela tem, de cima para baixo:
 
 - à esquerda, o **seletor de variáveis**;
 - à direita, a **faixa da operação**, o **painel do núcleo**, os controles
-  do gráfico, o **gráfico** e o **valor instantâneo** de cada variável
-  escolhida.
+  do gráfico, o **gráfico**, a **barra de rolagem** e o **valor
+  instantâneo** de cada variável escolhida.
 
 ## Faixa da operação
 
@@ -56,7 +56,8 @@ Ao entrar na tela, a `Potência` já está escolhida.
 Acima do gráfico se escolhe o modo:
 
 - **`Variável vs. tempo`**: a evolução de cada variável no tempo. O gráfico
-  mostra os **últimos 5 minutos** e avança a cada amostra (o reator envia
+  mostra os últimos minutos ou segundos, conforme a janela escolhida (ver
+  "Janela e rolagem", mais abaixo), e avança a cada amostra (o reator envia
   uma por segundo). Com duas variáveis, cada uma tem seu próprio eixo
   vertical: a A à esquerda e a B à direita.
 - **`Variável vs. variável`**: uma variável em função da outra, a A no eixo
@@ -68,13 +69,96 @@ Acima do gráfico se escolhe o modo:
 
 O gráfico é montado com as amostras que chegam **desde que a tela é
 aberta** (ou desde que a variável é escolhida): no início está quase vazio e
-vai se completando até cobrir os 5 minutos. O que aconteceu antes não é
-mostrado; para ver a operação desde o início, abra-a em Históricos quando
-terminar.
+vai se completando até cobrir a janela escolhida. O sistema guarda os
+**últimos 5 minutos**; o que aconteceu antes não é mostrado. Para ver a
+operação desde o início, abra-a em Históricos quando terminar.
 
 Mudar de modo não interrompe a recepção de dados. Se você estava em
 `Variável vs. variável` e remove uma variável, o gráfico passa para
 `Variável vs. tempo`; ao escolher outra, volta sozinho ao modo anterior.
+
+## Janela e rolagem
+
+### Janela visível
+
+Ao lado do modo, `Últimos` escolhe quanto tempo o gráfico mostra:
+**10 s**, **30 s**, **1 min**, **2 min** ou **5 min**. Ao abrir a tela são
+5 minutos. Uma janela curta deixa ver o detalhe dos últimos segundos; uma
+longa, a tendência.
+
+A janela se mantém ao mudar de variáveis ou de modo. Em
+`Variável vs. variável` são desenhados só os pares da janela. O mínimo, a
+média e o máximo do valor instantâneo continuam sendo dos últimos 5
+minutos, qualquer que seja a janela.
+
+### Barra de rolagem
+
+Abaixo do gráfico, a barra percorre os 5 minutos guardados das variáveis
+escolhidas. Nas pontas se vê a hora da amostra mais antiga e a da mais
+recente, e a alça é a janela que está sendo exibida.
+
+- Arraste a alça para a esquerda para ver um momento anterior, ou clique na
+  barra para levar a alça até esse ponto.
+- Com o teclado, com a alça em foco: ← e ↓ a levam um décimo da janela para
+  trás, e → e ↑ para a frente; Page Down volta uma janela inteira e Page Up
+  avança uma; Home a leva ao mais antigo e End volta ao vivo.
+
+Com a janela de 5 minutos, ou enquanto o guardado não passa da janela (nos
+primeiros segundos), não há nada para percorrer e a barra aparece
+desabilitada.
+
+Ao mover a barra para trás, a exibição fica **pausada**: o gráfico fica
+parado mesmo que continuem chegando amostras, e o título diz até que hora
+está sendo exibido, por exemplo `Exibindo até 10:42:42`. A recepção não é
+interrompida: a faixa da operação, o painel do núcleo e o valor instantâneo
+continuam mostrando o mais recente. Se o trecho exibido deixa de estar
+guardado (porque passaram 5 minutos), a exibição se desloca o necessário
+para continuar dentro do guardado.
+
+![Gráfico com a exibição pausada, o título "Exibindo até" e o controle Ao vivo em cinza](../img/tiempo-real-detenido-pt.png)
+
+Mudar a janela com a exibição pausada conserva a hora até a qual se vê.
+Mudar de modo também a conserva; mudar de variáveis, por outro lado, volta
+ao vivo, porque das variáveis novas não há nada guardado.
+
+### Voltar ao vivo
+
+À direita da barra fica o controle **● Ao vivo**:
+
+- com o ponto **verde**, pulsando, o gráfico acompanha o mais recente;
+- com o ponto **cinza**, a exibição está pausada. Clique nele para voltar
+  ao vivo com a mesma janela (ao passar o mouse aparece `Voltar ao vivo`).
+
+Também se volta ao vivo levando a alça até a ponta direita, ou com End.
+
+Este controle indica se o **gráfico** acompanha o mais recente. Não o
+confunda com o `Ao vivo` do campo `Dados` da faixa da operação, que indica
+se **as amostras estão chegando**: com a exibição pausada, os dados
+continuam chegando e a faixa continua dizendo `Ao vivo`.
+
+## Marcar um ponto
+
+Para ler o valor exato de um ponto, clique sobre o gráfico: é marcada a
+amostra mais próxima do clique, de qualquer uma das duas curvas, com um
+círculo e um rótulo que mostra:
+
+- em `Variável vs. tempo`: a variável, a hora da amostra e seu valor com a
+  unidade. Uma linha vertical marca o instante;
+- em `Variável vs. variável`: "B em função de A", o valor de cada uma e a
+  hora.
+
+![Gráfico com um ponto marcado e seu rótulo](../img/tiempo-real-punto-pt.png)
+
+- Um clique em outro lugar move o ponto; um clique sobre o ponto, ou Esc,
+  o apaga.
+- Com o gráfico em foco (depois de um clique, ou com Tab), as setas ← e →
+  passam à amostra anterior ou seguinte da mesma curva. Sem ponto marcado,
+  ← marca a última amostra e → a primeira.
+
+Marcar um ponto não pausa o gráfico: o ponto fica sobre sua amostra e se
+desloca com o vivo. Ele é apagado quando sai da janela exibida e ao mudar de
+variáveis, de modo ou de operação. Para estudar um momento com calma, pause
+primeiro a exibição com a barra de rolagem.
 
 ## Valor instantâneo
 
@@ -105,7 +189,10 @@ núcleo:
 
 O botão `Exportar PNG` baixa uma imagem do gráfico exatamente como está
 naquele momento. A imagem traz o identificador da operação, as variáveis e
-os 5 minutos exibidos. O nome do arquivo também os inclui, por exemplo:
+o trecho exibido: a janela escolhida ou, com a exibição pausada, o trecho
+que está sendo exibido. Se houver um ponto marcado, a imagem o inclui com
+seu rótulo. O nome do arquivo também indica a operação, as variáveis e o
+trecho, por exemplo:
 
 `SSE_OP-2025-001_POTM4-POSBC1_00h10m00s-00h15m00s.png`
 

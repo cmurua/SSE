@@ -11,8 +11,8 @@ La pantalla tiene, de arriba hacia abajo:
 
 - a la izquierda, el **selector de variables**;
 - a la derecha, la **franja de la operación**, el **panel del núcleo**, los
-  controles del gráfico, el **gráfico** y el **valor instantáneo** de cada
-  variable elegida.
+  controles del gráfico, el **gráfico**, la **barra de desplazamiento** y el
+  **valor instantáneo** de cada variable elegida.
 
 ## Franja de la operación
 
@@ -54,7 +54,8 @@ Al entrar a la pantalla ya está elegida la `Potencia`.
 Arriba del gráfico se elige el modo:
 
 - **`Variable vs. tiempo`**: la evolución de cada variable en el tiempo. El
-  gráfico muestra los **últimos 5 minutos** y avanza con cada muestra (el
+  gráfico muestra los últimos minutos o segundos, según la ventana elegida
+  (ver "Ventana y desplazamiento", más abajo), y avanza con cada muestra (el
   reactor envía una por segundo). Con dos variables, cada una tiene su propio
   eje vertical: la A a la izquierda y la B a la derecha.
 - **`Variable vs. variable`**: una variable en función de la otra, la A en el
@@ -66,13 +67,98 @@ Arriba del gráfico se elige el modo:
 
 El gráfico se arma con las muestras que llegan **desde que se abre la
 pantalla** (o desde que se elige la variable): al principio está casi vacío
-y se va completando hasta cubrir los 5 minutos. Lo ocurrido antes no se
-muestra; para ver la operación desde su inicio, ábrala en Históricos cuando
-termine.
+y se va completando hasta cubrir la ventana elegida. El sistema guarda los
+**últimos 5 minutos**; lo ocurrido antes no se muestra. Para ver la
+operación desde su inicio, ábrala en Históricos cuando termine.
 
 Cambiar de modo no interrumpe la recepción de datos. Si estaba en
 `Variable vs. variable` y quita una variable, el gráfico pasa a
 `Variable vs. tiempo`; al elegir otra, vuelve solo al modo anterior.
+
+## Ventana y desplazamiento
+
+### Ventana visible
+
+Al lado del modo, `Últimos` elige cuánto tiempo muestra el gráfico:
+**10 s**, **30 s**, **1 min**, **2 min** o **5 min**. Al entrar a la
+pantalla son 5 minutos. Una ventana corta deja ver el detalle de los últimos
+segundos; una larga, la tendencia.
+
+La ventana se mantiene al cambiar de variables o de modo. En
+`Variable vs. variable` se dibujan solo los pares de la ventana. El
+mínimo, el promedio y el máximo del valor instantáneo siguen siendo de los
+últimos 5 minutos, cualquiera sea la ventana.
+
+### Barra de desplazamiento
+
+Debajo del gráfico, la barra recorre los 5 minutos guardados de las
+variables elegidas. A los costados se ve la hora de la muestra más vieja y
+la de la más nueva, y la manija es la ventana que se está viendo.
+
+- Arrastre la manija hacia la izquierda para ver un momento anterior, o haga
+  clic en la barra para llevar la manija a ese lugar.
+- Con el teclado, con la manija enfocada: ← y ↓ la llevan un décimo de la
+  ventana hacia atrás, y → y ↑ hacia adelante; Av Pág retrocede una ventana
+  entera y Re Pág avanza una; Inicio la lleva a lo más viejo y Fin vuelve al
+  vivo.
+
+Con la ventana de 5 minutos, o mientras lo guardado no supera la ventana
+(en los primeros segundos), no hay nada para recorrer y la barra se ve
+deshabilitada.
+
+Al mover la barra hacia atrás, la vista se **detiene**: el gráfico queda
+quieto aunque sigan llegando muestras, y el título dice hasta qué hora se
+está viendo, por ejemplo `Viendo hasta 10:42:42`. La recepción no se
+interrumpe: la franja de la operación, el panel del núcleo y el valor
+instantáneo siguen mostrando lo último. Si el tramo que se ve deja de estar
+guardado (porque pasaron 5 minutos), la vista se corre lo justo para seguir
+dentro de lo guardado.
+
+![Gráfico con la vista detenida, el título "Viendo hasta" y el control En vivo en gris](../img/tiempo-real-detenido.png)
+
+Cambiar la ventana con la vista detenida conserva la hora hasta la que se
+ve. Cambiar de modo también la conserva; cambiar de variables, en cambio,
+vuelve al vivo, porque de las variables nuevas no hay nada guardado.
+
+### Volver al vivo
+
+A la derecha de la barra está el control **● En vivo**:
+
+- con el punto **verde**, que late, el gráfico sigue lo nuevo;
+- con el punto **gris**, la vista está detenida. Haga clic en él para
+  volver al vivo con la misma ventana (al pasar el mouse dice
+  `Volver al vivo`).
+
+También se vuelve al vivo llevando la manija al extremo derecho, o con Fin.
+
+Este control indica si el **gráfico** sigue lo nuevo. No hay que
+confundirlo con el `En vivo` de la casilla `Datos` de la franja de la
+operación, que indica si **llegan muestras**: con la vista detenida, los
+datos siguen llegando y la franja sigue diciendo `En vivo`.
+
+## Marcar un punto
+
+Para leer el valor exacto de un punto, haga clic sobre el gráfico: se marca
+la muestra más cercana al clic, de cualquiera de las dos curvas, con un
+círculo y una etiqueta que dice:
+
+- en `Variable vs. tiempo`: la variable, la hora de la muestra y su valor
+  con la unidad. Una línea vertical marca el instante;
+- en `Variable vs. variable`: "B en función de A", el valor de cada una y
+  la hora.
+
+![Gráfico con un punto marcado y su etiqueta](../img/tiempo-real-punto.png)
+
+- Un clic en otro lugar mueve el punto; un clic sobre el punto, o Esc, lo
+  borra.
+- Con el gráfico enfocado (después de un clic, o con Tab), las flechas
+  ← y → pasan a la muestra anterior o siguiente de la misma curva. Sin
+  punto marcado, ← marca la última muestra y → la primera.
+
+Marcar un punto no detiene el gráfico: el punto queda sobre su muestra y se
+corre con el vivo. Se borra cuando sale de la ventana que se ve y al cambiar
+de variables, de modo o de operación. Para estudiar un momento con calma,
+detenga primero la vista con la barra de desplazamiento.
 
 ## Valor instantáneo
 
@@ -102,8 +188,10 @@ moderador** en el núcleo:
 
 El botón `Exportar PNG` descarga una imagen del gráfico tal como se ve en ese
 momento. La imagen lleva el identificador de la operación, las variables y
-los 5 minutos que muestra. El nombre del archivo también los incluye, por
-ejemplo:
+el tramo que muestra: la ventana elegida o, con la vista detenida, el tramo
+que se está viendo. Si hay un punto marcado, la imagen lo incluye con su
+etiqueta. El nombre del archivo también indica la operación, las variables
+y el tramo, por ejemplo:
 
 `SSE_OP-2025-001_POTM4-POSBC1_00h10m00s-00h15m00s.png`
 
