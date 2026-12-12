@@ -167,10 +167,12 @@ class StatusTest(unittest.TestCase):
     def test_consulta_el_proyecto_fijado_por_el_perfil(self) -> None:
         runner = docker_runner("")
         self.status(runner)
-        ps = next(call for call in runner.calls if call[:4] == COMPOSE_PS)
+        ps = next(call for call in runner.calls if call[: len(COMPOSE_PS)] == COMPOSE_PS)
         self.assertEqual(
             ps,
             (
+                "env",
+                "COMPOSE_PROJECT_NAME=sse-ra0",
                 "docker",
                 "compose",
                 "-p",
@@ -302,6 +304,32 @@ class ParsePsTest(unittest.TestCase):
     def test_vacio(self) -> None:
         self.assertEqual(parse_ps(""), [])
         self.assertEqual(parse_ps("[]"), [])
+
+    def test_puertos_publicados(self) -> None:
+        rows = [
+            {
+                "Service": "frontend",
+                "State": "running",
+                "Publishers": [
+                    {"URL": "127.0.0.1", "TargetPort": 5173, "PublishedPort": 5173},
+                    {"URL": "::1", "TargetPort": 5173, "PublishedPort": 5173},
+                    # Expuesto pero no publicado.
+                    {"URL": "", "TargetPort": 9229, "PublishedPort": 0},
+                ],
+            },
+            {"Service": "backend", "State": "running", "Publishers": []},
+            {"Service": "db", "State": "running"},
+        ]
+        containers = {
+            c.service: c for c in parse_ps("\n".join(json.dumps(r) for r in rows))
+        }
+        self.assertEqual(containers["frontend"].published_ports, (5173,))
+        self.assertEqual(containers["backend"].published_ports, ())
+        self.assertIsNone(containers["db"].published_ports)
+
+    def test_publishers_invalido(self) -> None:
+        with self.assertRaises(TypeError):
+            parse_ps(json.dumps({"Service": "db", "Publishers": "5432"}))
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

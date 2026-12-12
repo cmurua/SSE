@@ -56,6 +56,8 @@ class ComposeCommandTest(unittest.TestCase):
         self.assertEqual(
             DEVELOPMENT.compose_command("ps", "--all", root=repo.path),
             [
+                "env",
+                "COMPOSE_PROJECT_NAME=sse-ra0",
                 "docker",
                 "compose",
                 "-p",
@@ -73,6 +75,14 @@ class ComposeCommandTest(unittest.TestCase):
 
     def test_sin_env_usa_el_ejemplo(self) -> None:
         self.check(RepoDir(), ["--env-file", ".env.example"])
+
+    def test_un_env_que_nombra_otro_proyecto_no_cambia_el_stack(self) -> None:
+        # En `ps` y `down`, Compose 2.34 usa el COMPOSE_PROJECT_NAME del .env
+        # aunque se pase -p: el proyecto tiene que ir tambien en el entorno.
+        repo = RepoDir(env="COMPOSE_PROJECT_NAME=otro\n")
+        self.check(repo, ["--env-file", ".env"])
+        command = DEVELOPMENT.compose_command("down", root=repo.path)
+        self.assertEqual(command[:2], ["env", "COMPOSE_PROJECT_NAME=sse-ra0"])
 
     def test_sin_ninguno_no_pasa_env_file(self) -> None:
         self.check(RepoDir(examples=()), [])

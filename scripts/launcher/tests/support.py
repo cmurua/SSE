@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from sse_launcher.commands import CommandResult
@@ -13,7 +13,14 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 DOCKER_VERSION = ("docker", "version", "--format", "{{.Server.Version}}")
 COMPOSE_VERSION = ("docker", "compose", "version", "--short")
-COMPOSE_PS = ("docker", "compose", "-p", "sse-ra0")
+COMPOSE_PS = (
+    "env",
+    "COMPOSE_PROJECT_NAME=sse-ra0",
+    "docker",
+    "compose",
+    "-p",
+    "sse-ra0",
+)
 
 DAEMON_DOWN = (
     "failed to connect to the docker API at unix:///var/run/docker.sock; check if the "
@@ -62,6 +69,19 @@ class FakeRunner:
         returncode, stdout, stderr = response
         return CommandResult(argv, returncode, stdout, stderr)
 
+    def stream(
+        self,
+        args: Sequence[str],
+        on_line: Callable[[str], None],
+        *,
+        timeout: float | None = None,
+    ) -> CommandResult:
+        """Como `run`, y entrega las lineas de stdout de la respuesta."""
+        result = self.run(args, timeout=timeout)
+        for line in result.stdout.splitlines():
+            on_line(line)
+        return result
+
     def which(self, program: str) -> str | None:
         return self.programs.get(program)
 
@@ -94,9 +114,13 @@ class RepoDir:
         examples: Sequence[str] = ENV_EXAMPLE_FILES,
         env: str | None = None,
         env_example: str = "FRONTEND_PORT=5173\n",
+        git: bool = False,
     ) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.path = Path(self._tmp.name)
+        if git:
+            # Ahi guarda levantar la huella de las imagenes.
+            (self.path / ".git").mkdir()
         for name in examples:
             target = self.path / name
             target.parent.mkdir(parents=True, exist_ok=True)

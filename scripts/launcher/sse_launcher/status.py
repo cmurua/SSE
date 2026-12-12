@@ -68,6 +68,9 @@ class Container:
     exit_code: int = 0
     status: str = ""
     """El texto de Docker, p. ej. "Up 2 minutes (healthy)" o "Exited (1) 3 minutes ago"."""
+    published_ports: tuple[int, ...] | None = None
+    """Los puertos que tiene publicados en el host. None si Compose no lo
+    informa."""
 
 
 def parse_ps(output: str) -> list[Container]:
@@ -94,9 +97,26 @@ def parse_ps(output: str) -> list[Container]:
                 health=str(row.get("Health", "") or "").lower(),
                 exit_code=int(row.get("ExitCode") or 0),
                 status=str(row.get("Status", "")),
+                published_ports=_published_ports(row.get("Publishers")),
             )
         )
     return containers
+
+
+def _published_ports(publishers: object) -> tuple[int, ...] | None:
+    """Los PublishedPort distintos de 0 de "Publishers" (Compose informa 0
+    para un puerto expuesto que no se publica)."""
+    if publishers is None:
+        return None
+    if not isinstance(publishers, list):
+        raise TypeError(f"Publishers inesperado en docker compose ps: {publishers!r}")
+    ports = {
+        int(entry.get("PublishedPort") or 0)
+        for entry in publishers
+        if isinstance(entry, dict)
+    }
+    ports.discard(0)
+    return tuple(sorted(ports))
 
 
 @dataclass(frozen=True)

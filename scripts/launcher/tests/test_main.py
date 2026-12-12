@@ -12,6 +12,14 @@ from unittest import mock
 
 from sse_launcher import __main__ as cli
 from sse_launcher.profiles import DEVELOPMENT
+from sse_launcher.stack import (
+    CONTAINERS,
+    ErrorKind,
+    Event,
+    EventKind,
+    Outcome,
+    StackError,
+)
 from sse_launcher.status import StackState, get_status
 
 from .support import DAEMON_DOWN, RepoDir, docker_runner, fixture
@@ -101,6 +109,94 @@ class MainTest(unittest.TestCase):
         code, out = self.run_main(docker_runner(daemon=(1, "", DAEMON_DOWN)))
         self.assertEqual(code, 1)
         self.assertIn("Docker no disponible", out)
+
+
+class FakeStack:
+    """Reemplaza a Stack: emite eventos fijos y devuelve un resultado fijo."""
+
+    instances: list[FakeStack] = []
+
+    def __init__(self, profile, runner) -> None:
+        self.calls: list[tuple[str, dict]] = []
+        FakeStack.instances.append(self)
+
+    def _emit(self, progress, outcome: Outcome) -> Outcome:
+        progress(Event(CONTAINERS, EventKind.STARTED))
+        progress(Event(CONTAINERS, EventKind.OUTPUT, "Container sse-ra0-db-1 Started"))
+        if outcome.ok:
+            progress(Event(CONTAINERS, EventKind.DONE, ""))
+        else:
+            progress(Event(CONTAINERS, EventKind.FAILED, outcome.error.message))
+        return outcome
+
+    def up(self, progress, *, build: bool = False) -> Outcome:
+        self.calls.append(("up", {"build": build}))
+        return self._emit(progress, self.outcome)
+
+    def down(self, progress) -> Outcome:
+        self.calls.append(("down", {}))
+        return self._emit(progress, self.outcome)
+
+
+URL = "http://localhost:5173"
+
+
+class UpDownCommandTest(unittest.TestCase):
+    def run_main(self, outcome: Outcome, *args: str) -> tuple[int, str, FakeStack]:
+        FakeStack.instances.clear()
+        FakeStack.outcome = outcome  # type: ignore[attr-defined]
+        out = io.StringIO()
+        with (
+            mock.patch.object(cli, "Stack", FakeStack),
+            mock.patch.object(cli, "SubprocessRunner"),
+            contextlib.redirect_stdout(out),
+        ):
+            code = cli.main(list(args))
+        return code, out.getvalue(), FakeStack.instances[0]
+
+    def test_up(self) -> None:
+        code, out, stack = self.run_main(Outcome(True, URL), "up")
+        self.assertEqual(code, 0)
+        self.assertEqual(stack.calls, [("up", {"build": False})])
+        self.assertEqual(
+            out,
+            "\n==> Levantar los contenedores\n"
+            "    Container sse-ra0-db-1 Started\n"
+            "  ✓ Listo.\n"
+            "\nSSE levantado: http://localhost:5173\n",
+        )
+
+    def test_up_build(self) -> None:
+        _, _, stack = self.run_main(Outcome(True, URL), "up", "--build")
+        self.assertEqual(stack.calls, [("up", {"build": True})])
+
+    def test_up_que_falla_sale_con_1_y_dice_que_paso(self) -> None:
+        error = StackError(
+            ErrorKind.PORT_IN_USE,
+            "El puerto 5173 está ocupado por otro programa: cambie FRONTEND_PORT "
+            "en el archivo .env de la carpeta del SSE.",
+        )
+        code, out, _ = self.run_main(Outcome(False, URL, error, CONTAINERS), "up")
+        self.assertEqual(code, 1)
+        self.assertIn("  ✗ El puerto 5173 está ocupado", out)
+        self.assertIn("Falló «Levantar los contenedores»: El puerto 5173", out)
+
+    def test_down(self) -> None:
+        code, out, stack = self.run_main(Outcome(True, URL), "down")
+        self.assertEqual(code, 0)
+        self.assertEqual(stack.calls, [("down", {})])
+        self.assertIn("se conservan", out)
+
+    def test_ctrl_c(self) -> None:
+        out = io.StringIO()
+        with (
+            mock.patch.object(cli.Stack, "up", side_effect=KeyboardInterrupt),
+            mock.patch.object(cli, "SubprocessRunner"),
+            contextlib.redirect_stdout(out),
+        ):
+            code = cli.main(["up"])
+        self.assertEqual(code, 130)
+        self.assertIn("up` completa lo que falte", out.getvalue())
 
 
 if __name__ == "__main__":

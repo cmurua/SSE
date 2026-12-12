@@ -4,9 +4,13 @@
     python3 -m sse_launcher status                  # estado general y de cada servicio
     python3 -m sse_launcher status --detail         # ademas, el detalle tecnico
     python3 -m sse_launcher status --start-docker   # si Docker esta apagado, lo arranca
+    python3 -m sse_launcher up                      # levanta el SSE (o completa lo que falte)
+    python3 -m sse_launcher up --build              # ademas, reconstruye las imagenes
+    python3 -m sse_launcher down                    # lo baja; nunca borra datos
 
 Codigo de salida de `status`: 0 si se pudo consultar el estado, 1 si Docker
-no esta disponible o la consulta fallo.
+no esta disponible o la consulta fallo. De `up` y `down`: 0 si terminaron
+bien, 1 si fallo un paso, 130 si se interrumpieron con Ctrl+C.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ from collections.abc import Sequence
 from .commands import SubprocessRunner
 from .profiles import DEFAULT_PROFILE, PROFILES
 from .requirements import start_docker
+from .stack import Event, EventKind, Outcome, Stack
 from .status import StackState, StackStatus, get_status
 
 WIDTH = 78
@@ -78,6 +83,66 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def print_event(event: Event) -> None:
+    """Imprime el avance de `up` y `down`: cada paso, la salida de sus
+    comandos a medida que sale y como termino."""
+    if event.kind is EventKind.STARTED:
+        print(f"\n==> {event.step.title}", flush=True)
+    elif event.kind is EventKind.OUTPUT:
+        print(f"    {event.text}", flush=True)
+    elif event.kind is EventKind.DONE:
+        print(f"  ✓ {event.text or 'Listo.'}", flush=True)
+    else:
+        print(_wrap(event.text, "  ✗ ", "    "), flush=True)
+
+
+def _finish(outcome: Outcome, success: str) -> int:
+    print()
+    if outcome.ok:
+        print(success)
+        return 0
+    assert outcome.error is not None and outcome.step is not None
+    print(_wrap(outcome.error.message, f"Falló «{outcome.step.title}»: ", "  "))
+    return 1
+
+
+INTERRUPTED = (
+    "Interrumpido: el SSE puede haber quedado a medias. "
+    "`python3 -m sse_launcher up` completa lo que falte."
+)
+
+
+def cmd_up(args: argparse.Namespace) -> int:
+    stack = Stack(PROFILES[args.profile], SubprocessRunner())
+    try:
+        outcome = stack.up(print_event, build=args.build)
+    except KeyboardInterrupt:
+        print("\n" + _wrap(INTERRUPTED, "", ""))
+        return 130
+    return _finish(outcome, f"SSE levantado: {outcome.url}")
+
+
+def cmd_down(args: argparse.Namespace) -> int:
+    stack = Stack(PROFILES[args.profile], SubprocessRunner())
+    try:
+        outcome = stack.down(print_event)
+    except KeyboardInterrupt:
+        print("\n" + _wrap(INTERRUPTED, "", ""))
+        return 130
+    return _finish(
+        outcome, "SSE abajo. Las operaciones registradas y los demás datos se conservan."
+    )
+
+
+def _add_profile(parser: argparse.ArgumentParser, what: str) -> None:
+    parser.add_argument(
+        "--profile",
+        choices=sorted(PROFILES),
+        default=DEFAULT_PROFILE.key,
+        help=f"stack a {what} (por defecto: {DEFAULT_PROFILE.key})",
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python3 -m sse_launcher",
@@ -88,12 +153,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     status = commands.add_parser(
         "status", help="muestra el estado del SSE y de cada servicio"
     )
-    status.add_argument(
-        "--profile",
-        choices=sorted(PROFILES),
-        default=DEFAULT_PROFILE.key,
-        help=f"stack a consultar (por defecto: {DEFAULT_PROFILE.key})",
-    )
+    _add_profile(status, "consultar")
     status.add_argument(
         "--detail",
         action="store_true",
@@ -105,6 +165,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="si Docker está apagado, lo arranca antes de consultar (puede pedir la contraseña)",
     )
     status.set_defaults(func=cmd_status)
+
+    up = commands.add_parser(
+        "up",
+        help="levanta el SSE; si está a medias, completa lo que falta",
+    )
+    _add_profile(up, "levantar")
+    up.add_argument(
+        "--build",
+        action="store_true",
+        help="reconstruye las imágenes aunque no hayan cambiado sus dependencias",
+    )
+    up.set_defaults(func=cmd_up)
+
+    down = commands.add_parser(
+        "down", help="baja el SSE (docker compose down); nunca borra datos"
+    )
+    _add_profile(down, "bajar")
+    down.set_defaults(func=cmd_down)
 
     args = parser.parse_args(argv)
     # Una terminal sin UTF-8 no puede mostrar las tildes ni la cruz: se
