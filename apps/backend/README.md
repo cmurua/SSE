@@ -124,6 +124,10 @@ docker compose exec backend python /scripts/mqtt/fpga.py status
 docker compose exec backend python /scripts/mqtt/fpga.py stop
 ```
 
+El lanzador (`scripts/launcher`) lo usa tal cual desde su seccion "Reactor
+simulado" y desde `python3 -m sse_launcher fpga start|stop|status`, que
+ademas esperan a que el backend abra o cierre la operacion.
+
 `start` publica SERMO = true en el topico `ra0/sermo`; el **backend** es el
 que abre la operacion y arranca la toma de datos al recibirlo. `stop` publica
 false y el backend detiene la toma y cierra la operacion. Opciones utiles:

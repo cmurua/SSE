@@ -214,8 +214,10 @@ imagenes solo si cambiaron sus dependencias, renueva el `node_modules` del
 frontend si hace falta, aplica las migraciones e imprime las URL
 (`--help` para las opciones). `scripts/launcher/sse-launcher` hace lo mismo
 desde una ventana, sin terminal: levanta y baja el SSE, muestra el estado de
-cada servicio y lo abre en el navegador (ver
-`docs/decisions/0009-lanzador-del-sse.md`).
+cada servicio y lo abre en el navegador. En desarrollo, ademas, enciende y
+apaga un reactor simulado para generar operaciones y ver el tiempo real
+(`python3 -m sse_launcher fpga start|stop|status` desde `scripts/launcher`,
+en la terminal). Ver `docs/decisions/0009-lanzador-del-sse.md`.
 
 En Windows, `scripts/dev/up.ps1`, `down.ps1` y `logs.ps1` envuelven estos
 comandos.

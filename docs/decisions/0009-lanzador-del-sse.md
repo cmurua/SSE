@@ -146,6 +146,11 @@ Solo en perfiles con FPGA simulada (hoy, desarrollo):
   `fpga.py` importa `app` y `aiomqtt`, asi que corre dentro del contenedor
   `backend`; el lanzador no copia su logica. El camino es el mismo que se
   prueba hoy: el backend abre la operacion al recibir SERMO (ADR 0004).
+- **Despues de publicar, espera a que el backend abra o cierre la
+  operacion**, consultando `fpga.py status` (hasta 30 s). Asi el progreso
+  dice si de verdad paso, y "Apagar y bajar" no baja el SSE con la operacion
+  todavia abierta: al volver a levantar, el backend la cerraria con la hora
+  de ese momento y su duracion quedaria mal.
 - **El estado se lee del broker**, con `mosquitto_sub` dentro del contenedor
   `mqtt`, en el topico `MQTT_TOPIC_SERMO` (por defecto `ra0/sermo`). No se
   usa `fpga.py status` porque tambien consulta la base y es mas lento, y el
@@ -153,10 +158,12 @@ Solo en perfiles con FPGA simulada (hoy, desarrollo):
 - **La ventana lo presenta como una simulacion**: el SSE no controla el
   reactor, solo lo observa. La seccion lo dice a la vista para que nadie
   crea que esta encendiendo el RA-0.
-- Bajar con el reactor simulado encendido pide confirmacion. Si se baja sin
-  apagarlo, el retenido queda en el broker y la operacion se retoma al
-  volver a levantar: es lo mismo que pasa si se reinicia el servidor durante
-  un ensayo real.
+- Bajar con el reactor simulado encendido pide confirmacion: "Apagar y
+  bajar" (la opcion por defecto), "Bajar sin apagar" o "Cancelar". Si se
+  baja sin apagarlo, el retenido queda en el broker y al volver a levantar
+  el SSE sigue registrando: cierra la operacion que quedo abierta, con la
+  hora en que arranca, y abre una nueva. Es lo mismo que pasa si se reinicia
+  el servidor durante un ensayo real (ADR 0004).
 
 ### Textos
 **Solo en espanol**, a diferencia de la interfaz del SSE (ADR 0008). El

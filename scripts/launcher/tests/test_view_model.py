@@ -1,7 +1,18 @@
 from __future__ import annotations
 
+import dataclasses
 import unittest
 
+from sse_launcher.fpga import (
+    PUBLISH_OFF,
+    PUBLISH_ON,
+    STACK_DOWN_MESSAGE,
+    WAIT_CLOSED,
+    WAIT_OPEN,
+    ReactorState,
+    ReactorStatus,
+    unknown,
+)
 from sse_launcher.profiles import DEVELOPMENT
 from sse_launcher.stack import (
     BACKEND,
@@ -18,12 +29,17 @@ from sse_launcher.stack import (
 )
 from sse_launcher.status import StackState, StackStatus, get_status
 from sse_launcher.view_model import (
+    REACTOR_NOTICE,
+    REACTOR_TITLE,
     UNEXPECTED_ERROR,
     Action,
     OperationProgress,
     StepState,
     Tone,
     WindowView,
+    closing_warning,
+    down_needs_confirmation,
+    reactor_view,
     window_view,
 )
 
@@ -238,6 +254,145 @@ class OperationProgressTest(unittest.TestCase):
         self.assertEqual(rows[CONTAINERS.title], StepState.FAILED)
         self.assertEqual(progress.summary[1], UNEXPECTED_ERROR)
         self.assertEqual(progress.detail_lines[-1], "RuntimeError: boom")
+
+
+class ReactorViewTest(unittest.TestCase):
+    """Que boton corresponde a cada estado del reactor y del stack."""
+
+    def setUp(self) -> None:
+        self.repo = RepoDir(env="FRONTEND_PORT=5173\n")
+        self.addCleanup(self.repo.cleanup)
+
+    def status(self, name: str) -> StackStatus:
+        return get_status(
+            DEVELOPMENT,
+            docker_runner(fixture(name)),
+            root=self.repo.path,
+            http_probe=lambda url: True,
+        )
+
+    def test_un_perfil_sin_fpga_simulada_no_tiene_la_seccion(self) -> None:
+        profile = dataclasses.replace(DEVELOPMENT, simulated_fpga=False)
+        status = self.status("ps_levantado.jsonl")
+        reactor = ReactorStatus(ReactorState.ON)
+        self.assertIsNone(reactor_view(profile, status, reactor))
+
+    def test_la_seccion_aclara_que_es_una_simulacion(self) -> None:
+        self.assertEqual(REACTOR_TITLE, "Reactor simulado")
+        self.assertIn("No controla el reactor real", REACTOR_NOTICE)
+
+    def test_boton_segun_el_estado_con_el_stack_levantado(self) -> None:
+        up = self.status("ps_levantado.jsonl")
+        cases = {
+            ReactorState.ON: Action.FPGA_STOP,
+            ReactorState.OFF: Action.FPGA_START,
+            ReactorState.NO_SIGNAL: Action.FPGA_START,
+            # La señal no se pudo leer o interpretar: encender la reemplaza.
+            ReactorState.UNKNOWN: Action.FPGA_START,
+        }
+        for state, action in cases.items():
+            with self.subTest(state=state):
+                view = reactor_view(DEVELOPMENT, up, ReactorStatus(state))
+                self.assertEqual(view.state, state.label)
+                self.assertTrue(view.symbol)
+                self.assertEqual(view.action, action)
+                self.assertTrue(view.action_enabled)
+                self.assertEqual(view.fields_visible, action is Action.FPGA_START)
+                # "Ver tiempo real" solo con el reactor encendido.
+                self.assertEqual(view.realtime_visible, state is ReactorState.ON)
+
+    def test_encendido_muestra_el_ensayo_y_el_tiempo_real(self) -> None:
+        reactor = ReactorStatus(ReactorState.ON, name="Práctica", operator="Dra. Pérez")
+        view = reactor_view(DEVELOPMENT, self.status("ps_levantado.jsonl"), reactor)
+        self.assertEqual(view.info, ("Nombre del ensayo: Práctica", "Operador: Dra. Pérez"))
+        self.assertEqual(view.realtime_url, f"{URL}/realtime")
+        self.assertEqual(view.tone, Tone.OK)
+
+    def test_sin_el_stack_levantado_el_boton_esta_deshabilitado(self) -> None:
+        for fixture_name in ("ps_abajo.jsonl", "ps_parcial.jsonl"):
+            with self.subTest(fixture_name):
+                status = self.status(fixture_name)
+                view = reactor_view(DEVELOPMENT, status, unknown(STACK_DOWN_MESSAGE))
+                self.assertEqual(view.state, "Desconocido")
+                self.assertEqual(view.message, STACK_DOWN_MESSAGE)
+                self.assertEqual(view.action, Action.FPGA_START)
+                self.assertFalse(view.action_enabled)
+                self.assertFalse(view.fields_visible)
+                self.assertFalse(view.realtime_visible)
+        # Encendido con el stack a medias: no se puede apagar ni ver el tiempo real.
+        view = reactor_view(
+            DEVELOPMENT, self.status("ps_parcial.jsonl"), ReactorStatus(ReactorState.ON)
+        )
+        self.assertEqual(view.action, Action.FPGA_STOP)
+        self.assertFalse(view.action_enabled)
+        self.assertFalse(view.realtime_visible)
+
+    def test_con_otra_operacion_en_curso_el_boton_esta_deshabilitado(self) -> None:
+        up = self.status("ps_levantado.jsonl")
+        for running in Action:
+            with self.subTest(running=running):
+                view = reactor_view(
+                    DEVELOPMENT, up, ReactorStatus(ReactorState.OFF), running
+                )
+                self.assertFalse(view.action_enabled)
+
+    def test_antes_de_la_primera_consulta(self) -> None:
+        view = reactor_view(DEVELOPMENT, None, None)
+        self.assertEqual(view.state, "Consultando…")
+        self.assertFalse(view.action_enabled)
+        view = reactor_view(DEVELOPMENT, self.status("ps_levantado.jsonl"), None)
+        self.assertFalse(view.action_enabled)
+
+    def test_confirmar_al_bajar_solo_con_el_reactor_encendido(self) -> None:
+        self.assertTrue(down_needs_confirmation(ReactorStatus(ReactorState.ON)))
+        for state in (ReactorState.OFF, ReactorState.NO_SIGNAL, ReactorState.UNKNOWN):
+            self.assertFalse(down_needs_confirmation(ReactorStatus(state)), state)
+        self.assertFalse(down_needs_confirmation(None))
+
+    def test_mientras_corre_una_operacion_del_reactor_el_estado_general_lo_dice(self) -> None:
+        view = window_view(
+            DEVELOPMENT, self.status("ps_levantado.jsonl"), running=Action.FPGA_START
+        )
+        self.assertEqual(view.title, "Encendiendo el reactor simulado…")
+        self.assertFalse(view.actions_enabled)
+
+    def test_cerrar_durante_cada_operacion_avisa_que_hacer(self) -> None:
+        for action in Action:
+            with self.subTest(action=action):
+                self.assertTrue(closing_warning(action).startswith("Se está "))
+        self.assertIn("«Levantar» completa", closing_warning(Action.STOP_AND_DOWN))
+        self.assertIn("«Reactor simulado»", closing_warning(Action.FPGA_START))
+
+
+class ReactorProgressTest(unittest.TestCase):
+    def test_encender(self) -> None:
+        progress = OperationProgress(Action.FPGA_START)
+        self.assertEqual(
+            [row.title for row in progress.steps], [PUBLISH_ON.title, WAIT_OPEN.title]
+        )
+        progress.finish(Outcome(True, URL))
+        self.assertIn("«Ver tiempo real»", progress.summary[0])
+
+    def test_apagar_y_bajar_tiene_los_pasos_de_los_dos(self) -> None:
+        progress = OperationProgress(Action.STOP_AND_DOWN)
+        self.assertEqual(
+            [row.title for row in progress.steps],
+            [PUBLISH_OFF.title, WAIT_CLOSED.title, DOWN.title],
+        )
+        progress.finish(Outcome(True, URL))
+        self.assertIn("Históricos", progress.summary[0])
+        self.assertIn("SSE está abajo", progress.summary[0])
+
+    def test_si_falla_dice_que_paso(self) -> None:
+        progress = OperationProgress(Action.FPGA_STOP)
+        message = "El servidor no cerró la operación en 30 s."
+        progress.finish(
+            Outcome(False, URL, StackError(ErrorKind.SIMULATED_FPGA, message), WAIT_CLOSED)
+        )
+        self.assertEqual(
+            progress.summary,
+            (f"Falló «{WAIT_CLOSED.title}»", message, Tone.ERROR),
+        )
 
 
 if __name__ == "__main__":
