@@ -30,6 +30,12 @@ class Service:
     http_check: bool = False
     """Sin healthcheck en el Compose: se confirma que responde con una request
     HTTP a la URL del perfil (el frontend)."""
+    port_var: str = ""
+    """Variable del .env de la raiz con el puerto que publica en el host."""
+    default_port: int = 0
+    """El puerto si la variable no esta definida (el default del Compose)."""
+    port_note: str = ""
+    """Que mas hay que cambiar si se cambia el puerto."""
 
 
 @dataclass(frozen=True)
@@ -58,21 +64,44 @@ class Profile:
         No depende de COMPOSE_PROJECT_NAME: si alguien lo cambia en su .env, el
         lanzador sigue viendo el mismo stack. Las rutas son relativas a la raiz
         del repo, desde donde se ejecuta todo.
+
+        El proyecto va en `-p` y tambien en COMPOSE_PROJECT_NAME (con `env`,
+        sin shell): Compose 2.34 respeta `-p` en `up`, `build` y `exec`, pero en
+        `ps` y `down` le gana el COMPOSE_PROJECT_NAME del .env. Con un .env que
+        nombre otro proyecto, `down` bajaba ese otro stack. La variable del
+        entorno le gana al .env en todos los comandos.
         """
-        command = ["docker", "compose", "-p", self.project, "-f", self.compose_file]
+        command = [
+            "env",
+            f"COMPOSE_PROJECT_NAME={self.project}",
+            "docker",
+            "compose",
+            "-p",
+            self.project,
+            "-f",
+            self.compose_file,
+        ]
         env = self.env_file(root)
         if env is not None:
             command += ["--env-file", env.name]
         return command + list(args)
 
+    def env_values(self, root: Path = REPO_ROOT) -> dict[str, str]:
+        """Las variables del .env de la raiz (o de su ejemplo)."""
+        env = self.env_file(root)
+        return read_env_file(env) if env is not None else {}
+
     def url(self, root: Path = REPO_ROOT) -> str:
         """URL del SSE en el navegador, con el FRONTEND_PORT del .env."""
-        env = self.env_file(root)
-        values = read_env_file(env) if env is not None else {}
-        port = values.get(self.frontend_port_var, "")
+        port = self.env_values(root).get(self.frontend_port_var, "")
         if not port.isdigit():
             port = str(self.default_frontend_port)
         return f"http://localhost:{port}"
+
+    def published_port(self, service: Service, root: Path = REPO_ROOT) -> int:
+        """Puerto del servicio en el host, con la variable del .env."""
+        port = self.env_values(root).get(service.port_var, "")
+        return int(port) if port.isdigit() else service.default_port
 
     def service(self, name: str) -> Service:
         for service in self.services:
@@ -115,11 +144,42 @@ DEVELOPMENT = Profile(
     compose_file="docker-compose.yml",
     project="sse-ra0",
     services=(
-        Service("db", "Base de datos", healthcheck=True),
-        Service("mqtt", "Broker MQTT", healthcheck=True),
-        Service("cas-mock", "Login simulado (CAS)"),
-        Service("backend", "Servidor (backend)", healthcheck=True),
-        Service("frontend", "Interfaz web (frontend)", http_check=True),
+        Service(
+            "db",
+            "Base de datos",
+            healthcheck=True,
+            port_var="POSTGRES_PORT",
+            default_port=5432,
+        ),
+        Service(
+            "mqtt",
+            "Broker MQTT",
+            healthcheck=True,
+            port_var="MQTT_PORT",
+            default_port=1883,
+        ),
+        Service(
+            "cas-mock",
+            "Login simulado (CAS)",
+            port_var="CAS_MOCK_PORT",
+            default_port=8081,
+            port_note="Cambie también el puerto de CAS_URL en apps/backend/.env.",
+        ),
+        Service(
+            "backend",
+            "Servidor (backend)",
+            healthcheck=True,
+            port_var="BACKEND_PORT",
+            default_port=8000,
+        ),
+        Service(
+            "frontend",
+            "Interfaz web (frontend)",
+            http_check=True,
+            port_var="FRONTEND_PORT",
+            default_port=5173,
+            port_note="Cambie también el puerto de CAS_SERVICE_URL en apps/backend/.env.",
+        ),
     ),
     simulated_fpga=True,
 )
