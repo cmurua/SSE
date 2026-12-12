@@ -39,6 +39,18 @@
   cierre es el logout de siempre: cierra tambien la sesion de CAS. Las
   pestanas se sincronizan con `BroadcastChannel`. Ver
   `docs/decisions/0007-inactividad-de-sesion.md`.
+- Lanzador del SSE (Milestone 9): un acceso directo de Linux que abre una
+  ventana para levantar y bajar el stack, sin terminal, para docentes,
+  operadores y el equipo. Python 3.10+ con tkinter, solo la libreria
+  estandar, en `scripts/launcher/`: un nucleo sin interfaz que usan la
+  ventana, la linea de comandos y `scripts/dev/up.sh`. Hoy levanta solo el
+  perfil de desarrollo (`docker-compose.yml`, proyecto `sse-ra0` fijado con
+  `-p`), con un reactor simulado que publica SERMO con
+  `scripts/mqtt/fpga.py`; el de produccion se suma con sus imagenes y nunca
+  simula la FPGA. El estado sale de `docker compose ps`, del frontend y del
+  SERMO retenido, nunca de un archivo propio. Bajar es `docker compose down`:
+  nunca borra datos. Si Docker esta apagado lo arranca; no agrega al
+  usuario al grupo `docker`. Ver `docs/decisions/0009-lanzador-del-sse.md`.
 
 ## Verificacion del RNF01 (latencia de 2 s o menos)
 
@@ -276,6 +288,7 @@ descargas en paralelo.
 ## Evoluciones futuras
 
 - Imagenes Docker de produccion (multi-stage). El despliegue de prueba usa
-  las de desarrollo detras de `infra/nginx/`.
+  las de desarrollo detras de `infra/nginx/`. Con ellas se suma el perfil
+  de produccion del lanzador, sin FPGA simulada (ADR 0009).
 - Redis para pub-sub de WebSocket si crece la concurrencia.
 - Tests de integracion/E2E si el alcance del proyecto lo requiere mas adelante.
