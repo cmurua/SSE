@@ -1,0 +1,5 @@
+{"Service": "backend", "Name": "sse-ra0-backend-1", "Project": "sse-ra0", "State": "running", "Health": "healthy", "ExitCode": 0, "Status": "Up 28 seconds (healthy)"}
+{"Service": "cas-mock", "Name": "sse-ra0-cas-mock-1", "Project": "sse-ra0", "State": "running", "Health": "", "ExitCode": 0, "Status": "Up 35 seconds"}
+{"Service": "db", "Name": "sse-ra0-db-1", "Project": "sse-ra0", "State": "running", "Health": "healthy", "ExitCode": 0, "Status": "Up 35 seconds (healthy)"}
+{"Service": "frontend", "Name": "sse-ra0-frontend-1", "Project": "sse-ra0", "State": "exited", "Health": "", "ExitCode": 143, "Status": "Exited (143) 1 second ago"}
+{"Service": "mqtt", "Name": "sse-ra0-mqtt-1", "Project": "sse-ra0", "State": "running", "Health": "healthy", "ExitCode": 0, "Status": "Up 35 seconds (healthy)"}
