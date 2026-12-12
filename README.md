@@ -212,7 +212,10 @@ En Linux, `scripts/dev/up.sh` hace todo el arranque de una vez: completa los
 `.env` con las variables nuevas de los `.env.example`, reconstruye las
 imagenes solo si cambiaron sus dependencias, renueva el `node_modules` del
 frontend si hace falta, aplica las migraciones e imprime las URL
-(`--help` para las opciones).
+(`--help` para las opciones). `scripts/launcher/sse-launcher` hace lo mismo
+desde una ventana, sin terminal: levanta y baja el SSE, muestra el estado de
+cada servicio y lo abre en el navegador (ver
+`docs/decisions/0009-lanzador-del-sse.md`).
 
 En Windows, `scripts/dev/up.ps1`, `down.ps1` y `logs.ps1` envuelven estos
 comandos.
