@@ -219,6 +219,19 @@ apaga un reactor simulado para generar operaciones y ver el tiempo real
 (`python3 -m sse_launcher fpga start|stop|status` desde `scripts/launcher`,
 en la terminal). Ver `docs/decisions/0009-lanzador-del-sse.md`.
 
+Para abrirlo con un clic, sin terminal, se instala una vez en el menu de
+aplicaciones (para el usuario que lo corre, sin `sudo`):
+
+```
+scripts/launcher/install.sh               # aparece como "SSE RA-0" en el menu
+scripts/launcher/install.sh --escritorio  # ademas, en el Escritorio
+scripts/launcher/install.sh --desinstalar # lo quita; no toca el SSE ni sus datos
+```
+
+Antes revisa Python 3.10+, tkinter, Docker, Compose v2 y el grupo `docker`,
+y dice el comando exacto para lo que falte. Si se mueve el repo, volver a
+correrlo actualiza la ruta.
+
 En Windows, `scripts/dev/up.ps1`, `down.ps1` y `logs.ps1` envuelven estos
 comandos.
 

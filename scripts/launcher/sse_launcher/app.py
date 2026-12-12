@@ -69,8 +69,8 @@ APP_TITLE = "Lanzador del SSE"
 WINDOW_CLASS = "sse-ra0"
 """Nombre de la aplicacion para el sistema de ventanas. Tk lo pone en
 WM_CLASS como ("sse-ra0", "Sse-ra0"): el acceso directo usa la clase,
-"Sse-ra0", en StartupWMClass para que el dock agrupe la ventana con su icono
-(tarea 9.6)."""
+"Sse-ra0", en StartupWMClass (sse-ra0.desktop.in) para que el dock agrupe la
+ventana con su icono."""
 
 REFRESH_MS = 5000
 POLL_MS = 100
