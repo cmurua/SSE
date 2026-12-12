@@ -46,7 +46,7 @@ generar operaciones y ver el tiempo real.
   ya esta en cualquier distribucion de escritorio; tkinter es la unica
   interfaz grafica que viene con el. Sin dependencias no hay entorno virtual
   ni `pip install` que explicarle a un docente. En Ubuntu tkinter es un
-  paquete aparte (`python3-tk`): lo revisa el instalador (tarea 9.6). Se
+  paquete aparte (`python3-tk`): lo revisa el instalador (`install.sh`). Se
   pide 3.10 para cubrir Ubuntu 22.04.
 - Sin `aiomqtt` ni otro cliente MQTT, **el lanzador no habla con el broker**:
   todo lo que pasa por MQTT lo hace a traves de los contenedores (ver
@@ -133,10 +133,61 @@ dice.
 
 El lanzador **no agrega al usuario al grupo `docker`**: requiere `sudo` y
 volver a iniciar sesion, y es un permiso equivalente a root que tiene que
-dar quien administra la maquina a sabiendas. Lo indica el instalador (tarea
-9.6), con el comando exacto, y la ventana lo explica si falta. El grupo solo
+dar quien administra la maquina a sabiendas. Lo indica el instalador
+(`install.sh`), con el comando exacto, y la ventana lo explica si falta. El grupo solo
 hace falta con Docker Engine: Docker Desktop usa un socket propio de cada
 usuario.
+
+### Instalacion
+`scripts/launcher/install.sh` instala el acceso directo **para el usuario
+que lo corre, sin `sudo`** (se niega a correr como root): el SSE aparece en
+el menu de aplicaciones y se abre con un clic, sin terminal.
+
+- **Genera `~/.local/share/applications/sse-ra0.desktop`** desde
+  `sse-ra0.desktop.in`, con `Terminal=false`, las categorias
+  `Education;Science;` y `StartupWMClass=Sse-ra0`, la clase que Tk le da a
+  la ventana (`WINDOW_CLASS` en `app.py`), para que el dock la agrupe con su
+  icono. Respeta `XDG_DATA_HOME`.
+- **El `Exec` lleva la ruta absoluta del Python que reviso y la del repo**:
+  `"<python3>" "<repo>/scripts/launcher/sse-launcher"`. Asi la ventana se
+  abre con el mismo Python que paso la revision, aunque el `PATH` de la
+  sesion grafica sea otro que el de la terminal. Las rutas van entre
+  comillas y con los escapes de la especificacion de los `.desktop`: un repo
+  en una carpeta con espacios, `$` o `%` funciona.
+- **Copia el icono** (`icon.svg`, propio del SSE) a
+  `~/.local/share/icons/hicolor/scalable/apps/sse-ra0.svg`.
+- **Con `--escritorio`** copia el acceso directo a la carpeta del Escritorio
+  (`xdg-user-dir DESKTOP`), lo hace ejecutable y lo marca como confiable con
+  `gio set ... metadata::trusted true`: GNOME abre un `.desktop` del
+  Escritorio solo asi. Si no puede marcarlo, dice como permitirlo a mano.
+- **Es idempotente**: volver a correrlo regenera el acceso directo con la
+  ruta actual del repo, tambien el del Escritorio si ya estaba, aunque no se
+  pase `--escritorio`. Asi, si se mueve el repo, alcanza con volver a
+  correrlo.
+- **`--desinstalar`** quita el acceso directo (del menu y del Escritorio) y
+  el icono. No revisa requisitos ni toca el stack ni sus datos.
+- **Solo pisa o borra archivos que genero el**: la primera linea del
+  `.desktop` lleva la marca `# Generado por scripts/launcher/install.sh`. Un
+  `sse-ra0.desktop` ajeno en el Escritorio o en el menu queda como esta.
+
+Antes de instalar revisa los requisitos y, si falta algo, dice el comando
+exacto para resolverlo:
+
+| Requisito | Si falta | Instala igual |
+|---|---|---|
+| Python 3.10 o mas | `sudo apt install python3 python3-tk` | No |
+| tkinter | `sudo apt install python3-tk` | No |
+| Docker | `sudo apt install docker.io docker-compose-v2` y el grupo | Si |
+| Docker Compose v2 | `sudo apt install docker-compose-v2` | Si |
+| Grupo `docker` | `sudo usermod -aG docker <usuario>` y volver a entrar | Si |
+
+**Sin Python 3.10 o sin tkinter no instala**: con `Terminal=false` la
+ventana no podria abrirse y el error no lo veria nadie. **Sin Docker,
+Compose o el grupo instala igual y avisa**: la ventana se abre, explica lo
+que falta y vuelve a revisarlo en cada refresco. No revisa que el daemon
+este andando: si esta apagado, el lanzador lo arranca (ver "Docker
+apagado"). El grupo solo se pide si existe: sin grupo `docker` (Docker
+Desktop) no hace falta.
 
 ### Reactor simulado
 Solo en perfiles con FPGA simulada (hoy, desarrollo):

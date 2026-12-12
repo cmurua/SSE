@@ -50,7 +50,9 @@
   simula la FPGA. El estado sale de `docker compose ps`, del frontend y del
   SERMO retenido, nunca de un archivo propio. Bajar es `docker compose down`:
   nunca borra datos. Si Docker esta apagado lo arranca; no agrega al
-  usuario al grupo `docker`. Ver `docs/decisions/0009-lanzador-del-sse.md`.
+  usuario al grupo `docker`. `scripts/launcher/install.sh` lo instala en el
+  menu de aplicaciones del usuario, sin `sudo`, despues de revisar los
+  requisitos. Ver `docs/decisions/0009-lanzador-del-sse.md`.
 
 ## Verificacion del RNF01 (latencia de 2 s o menos)
 

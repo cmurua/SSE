@@ -1,0 +1,14 @@
+# Generado por scripts/launcher/install.sh: volver a correrlo lo actualiza.
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=SSE RA-0
+GenericName=Lanzador del SSE
+Comment=Levantar, bajar y abrir el Sistema de Soporte a la Enseñanza del reactor RA-0
+Keywords=SSE;RA-0;reactor;enseñanza;
+Exec=@EXEC@
+Icon=sse-ra0
+Terminal=false
+Categories=Education;Science;
+StartupNotify=true
+StartupWMClass=Sse-ra0
