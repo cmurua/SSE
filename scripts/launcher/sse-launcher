@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Abre la ventana del lanzador del SSE.
+
+    scripts/launcher/sse-launcher
+
+Se puede abrir desde cualquier directorio, o con un enlace simbolico: el
+lanzador ejecuta todo desde la raiz del repo. Ver
+docs/decisions/0009-lanzador-del-sse.md.
+"""
+
+import os
+import sys
+
+# Sin f-strings ni anotaciones: un Python viejo tiene que llegar a este aviso.
+if sys.version_info < (3, 10):
+    sys.stderr.write(
+        "El lanzador del SSE necesita Python 3.10 o más (este es %d.%d).\n"
+        % sys.version_info[:2]
+    )
+    sys.exit(1)
+
+try:
+    import tkinter  # noqa: F401
+except ImportError:
+    sys.stderr.write(
+        "Falta tkinter, la parte de Python que dibuja ventanas. "
+        "Instálelo con: sudo apt install python3-tk\n"
+    )
+    sys.exit(1)
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from sse_launcher.app import main  # noqa: E402
+
+sys.exit(main())
