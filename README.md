@@ -21,6 +21,34 @@ y en `docs/decisions/`.
 
 ## Quickstart (desarrollo local)
 
+### Lanzador
+
+En Linux, la forma mas simple de levantar el SSE es el lanzador: una ventana
+que lo levanta y lo baja, muestra el estado de cada servicio, lo abre en el
+navegador y enciende un reactor simulado para registrar operaciones de
+prueba y ver el tiempo real. No hace falta saber de Docker ni usar la
+terminal despues de instalarlo.
+
+Se instala una vez, para el usuario que lo corre (sin `sudo`):
+
+```
+scripts/launcher/install.sh               # aparece como "SSE RA-0" en el menu
+scripts/launcher/install.sh --escritorio  # ademas, en el Escritorio
+scripts/launcher/install.sh --desinstalar # lo quita; no toca el SSE ni sus datos
+```
+
+Antes revisa Python 3.10+, tkinter, Docker, Compose v2 y el grupo `docker`,
+y dice el comando exacto para lo que falte. Despues, "SSE RA-0" en el menu
+de aplicaciones abre la ventana, y "Levantar" hace todo el arranque: crea o
+completa los `.env`, construye las imagenes si hace falta, aplica las
+migraciones y, si Docker esta apagado, lo arranca.
+
+Como usarlo, que hacer con cada mensaje y como liberar el espacio que
+ocupan los volumenes viejos: `scripts/launcher/README.md`. Las decisiones,
+en `docs/decisions/0009-lanzador-del-sse.md`.
+
+### A mano
+
 Requisitos: Docker Engine y Docker Compose v2 (`docker compose`, con espacio).
 
 ```
@@ -208,29 +236,26 @@ Tests del mock: `docker compose run --rm --no-deps cas-mock pytest`.
   `http://cas-mock:8081` a vacia (se usa `CAS_URL`).
 - **Empezar de cero** (borra los datos de Postgres): `docker compose down -v`.
 
-En Linux, `scripts/dev/up.sh` hace todo el arranque de una vez: completa los
-`.env` con las variables nuevas de los `.env.example`, reconstruye las
-imagenes solo si cambiaron sus dependencias, renueva el `node_modules` del
-frontend si hace falta, aplica las migraciones e imprime las URL
-(`--help` para las opciones). `scripts/launcher/sse-launcher` hace lo mismo
-desde una ventana, sin terminal: levanta y baja el SSE, muestra el estado de
-cada servicio y lo abre en el navegador. En desarrollo, ademas, enciende y
-apaga un reactor simulado para generar operaciones y ver el tiempo real
-(`python3 -m sse_launcher fpga start|stop|status` desde `scripts/launcher`,
-en la terminal). Ver `docs/decisions/0009-lanzador-del-sse.md`.
+### Desde la terminal
 
-Para abrirlo con un clic, sin terminal, se instala una vez en el menu de
-aplicaciones (para el usuario que lo corre, sin `sudo`):
+En Linux, `scripts/dev/up.sh` hace lo mismo que "Levantar" del lanzador,
+desde la terminal: delega en su nucleo (`python3 -m sse_launcher up`) e
+imprime la URL. `-f` sigue los logs y `--build` fuerza la reconstruccion de
+las imagenes (`--help` para las opciones). Para bajarlo sin borrar datos:
+`python3 -m sse_launcher down` desde `scripts/launcher`, o
+`docker compose down`.
+
+Para simular una operacion sin la ventana, desde `scripts/launcher`:
 
 ```
-scripts/launcher/install.sh               # aparece como "SSE RA-0" en el menu
-scripts/launcher/install.sh --escritorio  # ademas, en el Escritorio
-scripts/launcher/install.sh --desinstalar # lo quita; no toca el SSE ni sus datos
+python3 -m sse_launcher fpga start --name "Ensayo 1" --operator "Ana"
+python3 -m sse_launcher fpga status
+python3 -m sse_launcher fpga stop   # la operacion queda en Historicos
 ```
 
-Antes revisa Python 3.10+, tkinter, Docker, Compose v2 y el grupo `docker`,
-y dice el comando exacto para lo que falte. Si se mueve el repo, volver a
-correrlo actualiza la ruta.
+Publica la senal SERMO con `scripts/mqtt/fpga.py` dentro del contenedor
+`backend` y espera a que el SSE abra o cierre la operacion. Solo existe en
+desarrollo: en el RA-0 la senal la publica la FPGA.
 
 En Windows, `scripts/dev/up.ps1`, `down.ps1` y `logs.ps1` envuelven estos
 comandos.
