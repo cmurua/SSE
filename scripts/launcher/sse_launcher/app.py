@@ -1,7 +1,8 @@
 """Ventana del lanzador del SSE (tkinter).
 
 Levanta y baja el SSE, muestra como esta cada servicio y lo abre en el
-navegador. Que texto, color y botones corresponden a cada estado lo decide
+navegador. En el perfil de desarrollo, ademas, enciende y apaga el reactor
+simulado. Que texto, color y botones corresponden a cada estado lo decide
 view_model.py; aca solo se dibuja.
 
 Las consultas y las operaciones corren en otros hilos y le pasan sus
@@ -9,7 +10,8 @@ resultados a la ventana por una cola: tkinter se toca solo desde el hilo
 principal. Sin operacion en curso el estado se consulta cada 5 s, asi la
 ventana refleja tambien lo que se haga desde la terminal.
 
-Cerrar la ventana no toca el stack (ver docs/decisions/0009-lanzador-del-sse.md).
+Cerrar la ventana no toca el stack ni el reactor simulado (ver
+docs/decisions/0009-lanzador-del-sse.md).
 """
 
 from __future__ import annotations
@@ -31,16 +33,35 @@ from tkinter.scrolledtext import ScrolledText
 from typing import IO
 
 from .commands import Runner, SubprocessRunner
+from .fpga import (
+    STACK_DOWN_MESSAGE,
+    ReactorStatus,
+    SimulatedReactor,
+    get_reactor_status,
+    stop_and_down,
+    unknown,
+)
 from .profiles import DEFAULT_PROFILE, PROFILES, Profile
 from .stack import Event, Outcome, Stack
 from .status import ServiceState, ServiceStatus, StackState, StackStatus, get_status
 from .view_model import (
+    DOWN_CONFIRM_MESSAGE,
+    DOWN_CONFIRM_TITLE,
+    NAME_LABEL,
     OPEN_LABEL,
+    OPERATOR_LABEL,
+    REACTOR_NOTICE,
+    REACTOR_TITLE,
+    REALTIME_LABEL,
     Action,
     OperationProgress,
+    ReactorView,
     StepState,
     Tone,
     WindowView,
+    closing_warning,
+    down_needs_confirmation,
+    reactor_view,
     window_view,
 )
 
@@ -56,6 +77,8 @@ POLL_MS = 100
 WRAP = 480
 """Ancho, en pixeles, en el que se cortan los textos largos."""
 MIN_WIDTH = 560
+REACTOR_WRAP = 250
+"""Ancho de los textos de la seccion del reactor, que va al lado de los servicios."""
 
 LOCK_NAME = "sse-launcher.lock"
 
@@ -117,6 +140,108 @@ def _unknown_status(profile: Profile, detail: str) -> StackStatus:
     return StackStatus(profile, StackState.UNKNOWN, services, profile.url(), (), detail)
 
 
+def query_reactor(
+    profile: Profile, runner: Runner, status: StackStatus
+) -> ReactorStatus | None:
+    """El estado del reactor simulado, o None si el perfil no lo tiene. Se
+    lee del broker solo si esta funcionando: si no, es Desconocido."""
+    if not profile.simulated_fpga:
+        return None
+    mqtt = [s for s in status.services if s.service.name == "mqtt"]
+    if not mqtt or mqtt[0].state is not ServiceState.RUNNING:
+        return unknown(STACK_DOWN_MESSAGE)
+    try:
+        return get_reactor_status(profile, runner)
+    except Exception:  # noqa: BLE001 - se muestra en "Ver detalle"
+        return unknown(
+            "No se pudo leer la señal. El error está en el detalle.",
+            traceback.format_exc(),
+        )
+
+
+DOWN_CHOICES = (
+    (Action.STOP_AND_DOWN.label, Action.STOP_AND_DOWN),
+    ("Bajar sin apagar", Action.DOWN),
+    ("Cancelar", None),
+)
+"""Las opciones de "Bajar" con el reactor encendido; la primera es la que
+queda elegida."""
+
+
+def ask_down(parent: tk.Misc) -> Action | None:
+    """Pregunta como bajar con el reactor simulado encendido. Devuelve la
+    accion elegida, o None si se cancela (tambien con Escape o cerrando)."""
+    return ask_choice(parent, DOWN_CONFIRM_TITLE, DOWN_CONFIRM_MESSAGE, DOWN_CHOICES)
+
+
+def ask_choice(
+    parent: tk.Misc,
+    title: str,
+    message: str,
+    choices: Sequence[tuple[str, Action | None]],
+) -> Action | None:
+    """Un dialogo modal con un boton por opcion (messagebox no permite elegir
+    sus textos). Enter elige la opcion con el foco, que empieza en la primera;
+    Escape y cerrar, la ultima."""
+    dialog = tk.Toplevel(parent)
+    dialog.title(title)
+    dialog.transient(parent.winfo_toplevel())
+    dialog.resizable(False, False)
+    body = ttk.Frame(dialog, padding=(16, 14))
+    body.pack(fill="both", expand=True)
+    ttk.Label(body, text=title, font=tkfont.nametofont("TkHeadingFont")).pack(anchor="w")
+    ttk.Label(body, text=message, wraplength=WRAP, justify="left").pack(
+        anchor="w", pady=(6, 12)
+    )
+    row = ttk.Frame(body)
+    row.pack(fill="x")
+    result: list[Action | None] = [choices[-1][1]]
+
+    def choose(value: Action | None) -> None:
+        result[0] = value
+        dialog.destroy()
+
+    buttons: list[tuple[ttk.Button, Action | None]] = []
+    for index, (label, value) in enumerate(choices):
+        button = ttk.Button(
+            row,
+            text=label,
+            style="Primary.TButton" if index == 0 else "TButton",
+            command=lambda value=value: choose(value),
+        )
+        button.pack(side="left", padx=(0, 8))
+        buttons.append((button, value))
+
+    def on_return(_event: object) -> None:
+        # En el dialogo y no en cada boton: si el foco quedo en el dialogo
+        # mismo (depende del gestor de ventanas), Enter elige la primera.
+        focused = dialog.focus_get()
+        choose(next((v for b, v in buttons if b is focused), choices[0][1]))
+
+    dialog.bind("<Return>", on_return)
+    dialog.bind("<KP_Enter>", on_return)
+    dialog.bind("<Escape>", lambda _event: choose(choices[-1][1]))
+    dialog.protocol("WM_DELETE_WINDOW", lambda: choose(choices[-1][1]))
+    buttons[0][0].focus_set()
+
+    def grab() -> None:
+        # Modal: el grab solo se puede tomar con el dialogo ya a la vista.
+        # No se espera con wait_visibility, que no vuelve nunca si el gestor
+        # de ventanas no lo muestra.
+        if not dialog.winfo_exists():
+            return
+        try:
+            dialog.grab_set()
+        except tk.TclError:
+            dialog.after(50, grab)
+
+    dialog.after_idle(grab)
+    # Si se cierra la ventana principal, el dialogo se cierra con ella y
+    # queda la ultima opcion (cancelar).
+    parent.wait_window(dialog)
+    return result[0]
+
+
 class Toggle:
     """Un "Ver detalle" desplegable: el boton va en la fila `row` del grid de
     `parent` y el texto, cerrado al principio, en la siguiente.
@@ -176,6 +301,7 @@ class LauncherApp:
         self.runner = runner
         self.messages: queue.Queue[tuple[object, ...]] = queue.Queue()
         self.status: StackStatus | None = None
+        self.reactor: ReactorStatus | None = None
         self.running: Action | None = None
         self.progress: OperationProgress | None = None
         self.refreshing = False
@@ -263,9 +389,14 @@ class LauncherApp:
             self.banner_body, self.status_detail, row=3, style="Banner.Link.TButton"
         )
 
-        # Servicios.
-        services = ttk.LabelFrame(main, text="Servicios", padding=(12, 2, 12, 6))
-        services.pack(fill="x", pady=(10, 0))
+        # Servicios y, al lado, el reactor simulado: uno debajo del otro no
+        # entran, con el progreso y su detalle abiertos, en una pantalla de
+        # 768 px de alto.
+        middle = ttk.Frame(main)
+        middle.pack(fill="x", pady=(10, 0))
+        middle.columnconfigure(0, weight=1, uniform="middle")
+        services = ttk.LabelFrame(middle, text="Servicios", padding=(12, 2, 12, 6))
+        services.grid(row=0, column=0, sticky="nsew")
         services.columnconfigure(0, weight=1)
         self.service_labels: list[tuple[ttk.Label, tk.Label]] = []
         for row, service in enumerate(self.profile.services):
@@ -274,6 +405,11 @@ class LauncherApp:
             state = tk.Label(services, background=self.bg, anchor="e")
             state.grid(row=row, column=1, sticky="e")
             self.service_labels.append((name, state))
+
+        self.reactor_frame: ttk.LabelFrame | None = None
+        if self.profile.simulated_fpga:
+            middle.columnconfigure(1, weight=1, uniform="middle")
+            self._build_reactor(middle)
 
         # Botones.
         buttons = ttk.Frame(main)
@@ -323,6 +459,57 @@ class LauncherApp:
             replaces=self.progress_steps,
         )
 
+    def _build_reactor(self, parent: ttk.Frame) -> None:
+        """La seccion del reactor simulado, al lado de los servicios. Dice a la
+        vista que es una simulacion: nadie tiene que creer que esta encendiendo
+        el RA-0."""
+        frame = ttk.LabelFrame(parent, text=REACTOR_TITLE, padding=(12, 2, 12, 6))
+        frame.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+        frame.columnconfigure(0, weight=1)
+        self.reactor_frame = frame
+        wrap = REACTOR_WRAP
+
+        ttk.Label(
+            frame, text=REACTOR_NOTICE, style="Muted.TLabel", wraplength=wrap
+        ).grid(row=0, column=0, sticky="w")
+        state_row = ttk.Frame(frame)
+        state_row.grid(row=1, column=0, sticky="ew", pady=(4, 0))
+        self.reactor_state = tk.Label(
+            state_row, font=self.font_bold, anchor="nw", background=self.bg
+        )
+        self.reactor_state.pack(side="left", anchor="n")
+        # Al lado del estado: el mensaje o, encendido, el ensayo y el operador.
+        self.reactor_message = ttk.Label(state_row, wraplength=wrap - 90, justify="left")
+        self.reactor_message.pack(side="left", anchor="n", padx=(8, 0))
+
+        self.reactor_fields = ttk.Frame(frame)
+        self.reactor_fields.grid(row=2, column=0, sticky="ew", pady=(4, 0))
+        self.reactor_fields.columnconfigure(1, weight=1)
+        self.name_var = tk.StringVar(frame)
+        self.operator_var = tk.StringVar(frame)
+        self.reactor_entries: list[ttk.Entry] = []
+        for row, (label, var) in enumerate(
+            ((NAME_LABEL, self.name_var), (OPERATOR_LABEL, self.operator_var))
+        ):
+            ttk.Label(self.reactor_fields, text=label).grid(
+                row=row, column=0, sticky="w", padx=(0, 6), pady=1
+            )
+            entry = ttk.Entry(self.reactor_fields, textvariable=var, width=12)
+            entry.grid(row=row, column=1, sticky="ew", pady=1)
+            self.reactor_entries.append(entry)
+
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=3, column=0, sticky="ew", pady=(6, 0))
+        self.reactor_button = ttk.Button(buttons)
+        self.reactor_button.pack(side="left", padx=(0, 6))
+        self.realtime_button = ttk.Button(
+            buttons, text=REALTIME_LABEL, command=self.open_realtime
+        )
+        self.realtime_button.pack(side="left")
+
+        self.reactor_detail = self._detail_text(frame, height=4)
+        self.reactor_toggle = Toggle(frame, self.reactor_detail, row=4)
+
     def _detail_text(self, parent: tk.Misc, *, height: int) -> ScrolledText:
         # Ancho minimo: lo da el resto de la ventana, y las lineas largas se
         # cortan en lugar de ensancharla.
@@ -347,6 +534,9 @@ class LauncherApp:
         for (_, label), row in zip(self.service_labels, view.services):
             label.configure(text=f"{row.symbol} {row.state}", foreground=row.tone.color)
         self._render_buttons(view)
+        reactor = reactor_view(self.profile, self.status, self.reactor, self.running)
+        if reactor is not None:
+            self._render_reactor(reactor)
         self._render_progress()
 
     def _render_banner(self, view: WindowView) -> None:
@@ -380,11 +570,32 @@ class LauncherApp:
         for button, action in zip(self.action_buttons, view.actions):
             button.configure(
                 text=action.label,
-                command=lambda action=action: self.start(action),
+                command=lambda action=action: self.request(action),
                 state="normal" if view.actions_enabled else "disabled",
             )
             button.pack(side="left", padx=(0, 8))
         self.open_button.configure(state="normal" if view.open_enabled else "disabled")
+
+    def _render_reactor(self, view: ReactorView) -> None:
+        self.reactor_state.configure(
+            text=f"{view.symbol} {view.state}", foreground=view.tone.color
+        )
+        self.reactor_message.configure(text="\n".join(view.info) or view.message)
+        _show(self.reactor_fields, view.fields_visible)
+        state = "normal" if view.action_enabled else "disabled"
+        for entry in self.reactor_entries:
+            entry.configure(state=state)
+        self.reactor_button.configure(
+            text=view.action.label,
+            command=lambda action=view.action: self.request(action),
+            state=state,
+        )
+        if view.realtime_visible:
+            self.realtime_button.pack(side="left")
+        else:
+            self.realtime_button.pack_forget()
+        self._set_text(self.reactor_detail, view.detail)
+        self.reactor_toggle.show(bool(view.detail))
 
     def _render_progress(self) -> None:
         progress = self.progress
@@ -466,26 +677,45 @@ class LauncherApp:
             status = get_status(self.profile, self.runner)
         except Exception:  # noqa: BLE001 - se muestra en "Ver detalle"
             status = _unknown_status(self.profile, traceback.format_exc())
-        self.messages.put(("status", generation, status))
+        reactor = query_reactor(self.profile, self.runner, status)
+        self.messages.put(("status", generation, status, reactor))
 
     def _tick(self) -> None:
         # Primero se programa la siguiente: un error no corta el ciclo.
         self.root.after(REFRESH_MS, self._tick)
         self.refresh()
 
+    def request(self, action: Action) -> None:
+        """Lo que hace un boton. "Bajar" con el reactor simulado encendido
+        pregunta antes si apagarlo."""
+        if self.running is not None:
+            return
+        if action is Action.DOWN and down_needs_confirmation(self.reactor):
+            choice = ask_down(self.root)
+            if choice is None:
+                return
+            action = choice
+        self.start(action)
+
     def start(self, action: Action) -> None:
         if self.running is not None:
             return
+        name = operator = ""
+        if action is Action.FPGA_START and self.reactor_frame is not None:
+            name, operator = self.name_var.get(), self.operator_var.get()
         self.running = action
         self.generation += 1
         self.progress = OperationProgress(action)
         self._reset_progress(self.progress)
         self._render()
         threading.Thread(
-            target=self._operate, args=(action,), name="operacion", daemon=True
+            target=self._operate,
+            args=(action, name, operator),
+            name="operacion",
+            daemon=True,
         ).start()
 
-    def _operate(self, action: Action) -> None:
+    def _operate(self, action: Action, name: str = "", operator: str = "") -> None:
         stack = Stack(self.profile, self.runner)
 
         def progress(event: Event) -> None:
@@ -494,8 +724,16 @@ class LauncherApp:
         try:
             if action is Action.UP:
                 outcome = stack.up(progress)
-            else:
+            elif action is Action.DOWN:
                 outcome = stack.down(progress)
+            else:
+                reactor = SimulatedReactor(self.profile, self.runner)
+                if action is Action.FPGA_START:
+                    outcome = reactor.start(progress, name=name, operator=operator)
+                elif action is Action.FPGA_STOP:
+                    outcome = reactor.stop(progress)
+                else:
+                    outcome = stop_and_down(reactor, stack, progress)
         except Exception:  # noqa: BLE001 - se muestra en "Ver detalle"
             self.messages.put(("crash", traceback.format_exc()))
             return
@@ -523,11 +761,13 @@ class LauncherApp:
     def _handle(self, message: tuple[object, ...]) -> None:
         kind = message[0]
         if kind == "status":
-            _, generation, status = message
+            _, generation, status, reactor = message
             self.refreshing = False
             if generation == self.generation and self.running is None:
                 assert isinstance(status, StackStatus)
+                assert reactor is None or isinstance(reactor, ReactorStatus)
                 self.status = status
+                self.reactor = reactor
             elif self.running is None:
                 # Empezo antes de la ultima operacion: se consulta de nuevo.
                 self.refresh()
@@ -547,6 +787,7 @@ class LauncherApp:
             # El estado de antes de la operacion ya no vale: hasta la proxima
             # consulta se ve "Consultando…" y los botones quedan deshabilitados.
             self.status = None
+            self.reactor = None
             self.refresh()
 
     # Botones y cierre
@@ -560,14 +801,22 @@ class LauncherApp:
                 parent=self.root,
             )
 
+    def open_realtime(self) -> None:
+        view = reactor_view(self.profile, self.status, self.reactor)
+        if view is None:
+            return
+        if not webbrowser.open(view.realtime_url):
+            messagebox.showinfo(
+                APP_TITLE,
+                f"No se pudo abrir el navegador. Abra esta dirección: {view.realtime_url}",
+                parent=self.root,
+            )
+
     def close(self) -> None:
         if self.running is not None:
-            doing = "levantando" if self.running is Action.UP else "bajando"
             if not messagebox.askyesno(
                 "Hay una operación en curso",
-                f"Se está {doing} el SSE. Si cierra la ventana ahora, el SSE "
-                "puede quedar a medias. La próxima vez, «Levantar» completa lo "
-                "que falte.\n\n¿Cerrar igual?",
+                f"{closing_warning(self.running)}\n\n¿Cerrar igual?",
                 icon="warning",
                 default="no",
                 parent=self.root,

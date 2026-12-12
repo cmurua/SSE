@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import io
 import os
 import re
@@ -11,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from sse_launcher import __main__ as cli
+from sse_launcher.fpga import ReactorState, ReactorStatus
 from sse_launcher.profiles import DEVELOPMENT
 from sse_launcher.stack import (
     CONTAINERS,
@@ -197,6 +199,89 @@ class UpDownCommandTest(unittest.TestCase):
             code = cli.main(["up"])
         self.assertEqual(code, 130)
         self.assertIn("up` completa lo que falte", out.getvalue())
+
+
+class FakeReactor:
+    """Reemplaza a SimulatedReactor: registra lo que se le pide."""
+
+    instances: list[FakeReactor] = []
+    outcome = Outcome(True, URL)
+
+    def __init__(self, profile, runner) -> None:
+        self.profile = profile
+        self.runner = runner
+        self.realtime_url = f"{URL}/realtime"
+        self.calls: list[tuple[str, dict]] = []
+        FakeReactor.instances.append(self)
+
+    def start(self, progress, *, name: str = "", operator: str = "") -> Outcome:
+        self.calls.append(("start", {"name": name, "operator": operator}))
+        return self.outcome
+
+    def stop(self, progress) -> Outcome:
+        self.calls.append(("stop", {}))
+        return self.outcome
+
+
+class FpgaCommandTest(unittest.TestCase):
+    def run_main(self, *args: str, status: ReactorStatus | None = None) -> tuple[int, str]:
+        FakeReactor.instances.clear()
+        out = io.StringIO()
+        with (
+            mock.patch.object(cli, "SimulatedReactor", FakeReactor),
+            mock.patch.object(cli, "SubprocessRunner"),
+            mock.patch.object(cli, "get_reactor_status", return_value=status),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(out),
+        ):
+            code = cli.main(["fpga", *args])
+        return code, out.getvalue()
+
+    def test_start_con_nombre_y_operador(self) -> None:
+        code, out = self.run_main("start", "--name", "Práctica", "--operator", "Pérez")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            FakeReactor.instances[0].calls,
+            [("start", {"name": "Práctica", "operator": "Pérez"})],
+        )
+        self.assertIn(f"{URL}/realtime", out)
+
+    def test_start_sin_nombre_ni_operador(self) -> None:
+        self.run_main("start")
+        self.assertEqual(
+            FakeReactor.instances[0].calls, [("start", {"name": "", "operator": ""})]
+        )
+
+    def test_stop(self) -> None:
+        code, out = self.run_main("stop")
+        self.assertEqual(code, 0)
+        self.assertEqual(FakeReactor.instances[0].calls, [("stop", {})])
+        self.assertIn("Históricos", out)
+
+    def test_status(self) -> None:
+        status = ReactorStatus(ReactorState.ON, name="Práctica", detail="Mensaje retenido: 1")
+        code, out = self.run_main("status", status=status)
+        self.assertEqual(code, 0)
+        self.assertEqual(out, "Reactor simulado (desarrollo): Encendido\n  Ensayo: Práctica\n")
+        _, out = self.run_main("status", "--detail", status=status)
+        self.assertIn("Mensaje retenido: 1", out)
+
+    def test_status_desconocido_sale_con_1(self) -> None:
+        status = ReactorStatus(
+            ReactorState.UNKNOWN, detail="is not running", message="Se consulta con el SSE levantado."
+        )
+        code, out = self.run_main("status", status=status)
+        self.assertEqual(code, 1)
+        self.assertIn("Desconocido", out)
+        self.assertIn("fpga status --detail", out)
+
+    def test_un_perfil_sin_fpga_simulada(self) -> None:
+        profile = dataclasses.replace(DEVELOPMENT, simulated_fpga=False)
+        with mock.patch.dict(cli.PROFILES, {DEVELOPMENT.key: profile}):
+            code, out = self.run_main("start")
+        self.assertEqual(code, 1)
+        self.assertIn("no tiene reactor simulado", out)
+        self.assertEqual(FakeReactor.instances, [])
 
 
 if __name__ == "__main__":

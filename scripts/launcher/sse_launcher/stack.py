@@ -150,6 +150,7 @@ class ErrorKind(enum.Enum):
     NOT_RESPONDING = "no-responde"
     MIGRATION_FAILED = "migracion"
     DOWN_FAILED = "bajar"
+    SIMULATED_FPGA = "reactor-simulado"
 
 
 class StackError(Exception):
@@ -388,6 +389,44 @@ def stamp_path(root: Path = REPO_ROOT) -> Path:
     return cache / "sse-launcher" / f"{key}-{STAMP_NAME}"
 
 
+# --- Pasos ------------------------------------------------------------------
+
+
+def run_steps(
+    steps: Sequence[tuple[Step, Callable[[Output], str]]],
+    progress: Progress,
+    url: str,
+) -> Outcome:
+    """Corre los pasos en orden e informa cada uno; corta en el primero que
+    lanza StackError. Cada paso devuelve como termino, en palabras simples."""
+    for step, action in steps:
+        progress(Event(step, EventKind.STARTED))
+
+        def out(line: str, step: Step = step) -> None:
+            progress(Event(step, EventKind.OUTPUT, line))
+
+        try:
+            note = action(out)
+        except StackError as error:
+            progress(Event(step, EventKind.FAILED, error.message))
+            return Outcome(False, url, error, step)
+        progress(Event(step, EventKind.DONE, note))
+    return Outcome(True, url)
+
+
+def stream_command(
+    runner: Runner, out: Output, args: Sequence[str], timeout: float
+) -> CommandResult:
+    """Ejecuta un comando y pasa su salida, linea por linea, al detalle del paso."""
+    out(f"$ {shlex.join(args)}")
+    result = runner.stream(args, out, timeout=timeout)
+    if not result.ok:
+        for line in result.stderr.splitlines():
+            out(line)
+        out(f"(código de salida {result.returncode})")
+    return result
+
+
 # --- Levantar y bajar --------------------------------------------------------
 
 
@@ -442,19 +481,7 @@ class Stack:
         steps: Sequence[tuple[Step, Callable[[Output], str]]],
         progress: Progress,
     ) -> Outcome:
-        for step, action in steps:
-            progress(Event(step, EventKind.STARTED))
-
-            def out(line: str, step: Step = step) -> None:
-                progress(Event(step, EventKind.OUTPUT, line))
-
-            try:
-                note = action(out)
-            except StackError as error:
-                progress(Event(step, EventKind.FAILED, error.message))
-                return Outcome(False, self.profile.url(self.root), error, step)
-            progress(Event(step, EventKind.DONE, note))
-        return Outcome(True, self.profile.url(self.root))
+        return run_steps(steps, progress, self.profile.url(self.root))
 
     # Comandos
 
@@ -462,13 +489,7 @@ class Stack:
         return self.profile.compose_command(*args, root=self.root)
 
     def _stream(self, out: Output, args: Sequence[str], timeout: float) -> CommandResult:
-        out(f"$ {shlex.join(args)}")
-        result = self.runner.stream(args, out, timeout=timeout)
-        if not result.ok:
-            for line in result.stderr.splitlines():
-                out(line)
-            out(f"(código de salida {result.returncode})")
-        return result
+        return stream_command(self.runner, out, args, timeout)
 
     # Pasos
 

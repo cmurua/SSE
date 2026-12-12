@@ -2,7 +2,8 @@
 
 La ventana (app.py) solo dibuja lo que se decide aca: el texto y el color del
 estado general, los botones y si estan habilitados, el estado de cada
-servicio y el avance de la operacion en curso. Asi se testea sin pantalla.
+servicio, el del reactor simulado y el avance de la operacion en curso. Asi
+se testea sin pantalla.
 
 El color nunca va solo: cada estado tiene su texto y su simbolo.
 """
@@ -13,6 +14,7 @@ import enum
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from .fpga import START_STEPS, STOP_STEPS, ReactorState, ReactorStatus, realtime_url
 from .profiles import Profile
 from .requirements import DOCKER_DAEMON
 from .stack import DOWN_STEPS, UP_STEPS, Event, EventKind, Outcome, Step
@@ -42,10 +44,13 @@ class Tone(enum.Enum):
 
 
 class Action(enum.Enum):
-    """Lo que hacen los botones principales, con su texto."""
+    """Lo que hacen los botones, con su texto."""
 
     UP = "Levantar"
     DOWN = "Bajar"
+    FPGA_START = "Encender reactor"
+    FPGA_STOP = "Apagar reactor"
+    STOP_AND_DOWN = "Apagar y bajar"
 
     @property
     def label(self) -> str:
@@ -159,6 +164,21 @@ _RUNNING_LOOK: dict[Action, tuple[str, str]] = {
         "Se están deteniendo los servicios. Las operaciones registradas y los "
         "demás datos se conservan.",
     ),
+    Action.FPGA_START: (
+        "Encendiendo el reactor simulado…",
+        "Se publica la señal de encendido y se espera a que el SSE abra la "
+        "operación.",
+    ),
+    Action.FPGA_STOP: (
+        "Apagando el reactor simulado…",
+        "Se publica la señal de apagado y se espera a que el SSE cierre la "
+        "operación.",
+    ),
+    Action.STOP_AND_DOWN: (
+        "Apagando y bajando…",
+        "Se apaga el reactor simulado y, con la operación cerrada, se detienen "
+        "los servicios. Los datos se conservan.",
+    ),
 }
 
 
@@ -248,6 +268,136 @@ def window_view(
     )
 
 
+# --- Reactor simulado --------------------------------------------------------
+
+
+REACTOR_TITLE = "Reactor simulado"
+REACTOR_NOTICE = "No controla el reactor real."
+"""Va arriba de la seccion, siempre a la vista: nadie tiene que creer que
+esta encendiendo el RA-0."""
+NAME_LABEL = "Nombre del ensayo"
+OPERATOR_LABEL = "Operador"
+REALTIME_LABEL = "Ver tiempo real"
+
+
+@dataclass(frozen=True)
+class ReactorView:
+    state: str
+    symbol: str
+    tone: Tone
+    message: str
+    """Que significa y que se puede hacer."""
+    info: tuple[str, ...]
+    """Datos del ensayo en curso, si la señal los trae."""
+    detail: str
+    """Por que es Desconocido, para el "Ver detalle". Vacio en los demas."""
+    action: Action
+    """Encender o apagar, segun el estado."""
+    action_enabled: bool
+    fields_visible: bool
+    """Los campos opcionales de nombre y operador: solo para encender, y no
+    con el stack abajo, donde no sirven."""
+    realtime_visible: bool
+    realtime_url: str
+
+
+# Mensajes cortos, al lado del estado: la seccion tiene que entrar, con el
+# progreso y su detalle abiertos, en una pantalla de 768 px de alto. Los
+# botones ya dicen que hace cada uno.
+_REACTOR_LOOK: dict[ReactorState, tuple[str, Tone, str]] = {
+    ReactorState.ON: ("●", Tone.OK, "Registrando una operación."),
+    ReactorState.OFF: ("○", Tone.NEUTRAL, "Nombre y operador son opcionales."),
+    ReactorState.NO_SIGNAL: ("○", Tone.NEUTRAL, "Nunca se publicó una señal."),
+    ReactorState.UNKNOWN: ("?", Tone.NEUTRAL, ""),
+}
+
+
+def reactor_view(
+    profile: Profile,
+    status: StackStatus | None,
+    reactor: ReactorStatus | None,
+    running: Action | None = None,
+) -> ReactorView | None:
+    """La seccion del reactor simulado, o None si el perfil no lo tiene.
+
+    El boton depende del estado: "Apagar reactor" con Encendido, "Encender
+    reactor" con cualquier otro (con Desconocido y el stack levantado, la
+    señal no se pudo leer o interpretar, y encender la reemplaza). Se habilita
+    solo con el stack levantado y sin otra operacion en curso.
+    """
+    if not profile.simulated_fpga:
+        return None
+    if reactor is None:
+        symbol, tone, message = "↻", Tone.NEUTRAL, ""
+        state, info, detail = "Consultando…", (), ""
+        on = False
+    else:
+        symbol, tone, message = _REACTOR_LOOK[reactor.state]
+        state = reactor.state.label
+        on = reactor.state is ReactorState.ON
+        message = reactor.message or message
+        info = tuple(
+            f"{label}: {value}"
+            for label, value in ((NAME_LABEL, reactor.name), (OPERATOR_LABEL, reactor.operator))
+            if value
+        )
+        # El retenido de los demas estados no ayuda a decidir nada: el
+        # detalle queda para cuando hay que averiguar que paso.
+        detail = reactor.detail if reactor.state is ReactorState.UNKNOWN else ""
+    stack_up = status is not None and status.state is StackState.UP
+    enabled = stack_up and running is None and reactor is not None
+    action = Action.FPGA_STOP if on else Action.FPGA_START
+    return ReactorView(
+        state=state,
+        symbol=symbol,
+        tone=tone,
+        message=message,
+        info=info,
+        detail=detail,
+        action=action,
+        action_enabled=enabled,
+        # Mientras se consulta (status None) quedan como estaban a la vista.
+        fields_visible=action is Action.FPGA_START and (status is None or stack_up),
+        realtime_visible=on and stack_up,
+        realtime_url=realtime_url(profile) if status is None else f"{status.url}/realtime",
+    )
+
+
+def down_needs_confirmation(reactor: ReactorStatus | None) -> bool:
+    """"Bajar" pregunta antes solo con el reactor simulado encendido."""
+    return reactor is not None and reactor.state is ReactorState.ON
+
+
+DOWN_CONFIRM_TITLE = "El reactor simulado está encendido"
+DOWN_CONFIRM_MESSAGE = (
+    "Hay una operación en curso. «Apagar y bajar» la cierra (queda en "
+    "Históricos) y después baja el SSE.\n\n"
+    "Si lo baja sin apagar, la señal de encendido queda publicada: al volver a "
+    "levantar el SSE, sigue registrando. La operación de antes se cierra con la "
+    "hora en que vuelva a levantarlo y los datos siguen en una nueva."
+)
+
+
+def closing_warning(action: Action) -> str:
+    """Lo que avisa cerrar la ventana con una operacion en curso."""
+    if action in (Action.UP, Action.DOWN, Action.STOP_AND_DOWN):
+        doing = {
+            Action.UP: "levantando el SSE",
+            Action.DOWN: "bajando el SSE",
+            Action.STOP_AND_DOWN: "apagando el reactor simulado y bajando el SSE",
+        }[action]
+        return (
+            f"Se está {doing}. Si cierra la ventana ahora, el SSE puede quedar "
+            "a medias. La próxima vez, «Levantar» completa lo que falte."
+        )
+    doing = "encendiendo" if action is Action.FPGA_START else "apagando"
+    return (
+        f"Se está {doing} el reactor simulado. Si cierra la ventana ahora, la "
+        "señal puede publicarse igual: al volver a abrir el lanzador, la sección "
+        "«Reactor simulado» muestra cómo quedó."
+    )
+
+
 # --- Avance de una operacion -------------------------------------------------
 
 
@@ -278,21 +428,41 @@ class StepRow:
     """Como termino, en palabras simples (puede estar vacio)."""
 
 
+_STEPS: dict[Action, tuple[Step, ...]] = {
+    Action.UP: UP_STEPS,
+    Action.DOWN: DOWN_STEPS,
+    Action.FPGA_START: START_STEPS,
+    Action.FPGA_STOP: STOP_STEPS,
+    Action.STOP_AND_DOWN: STOP_STEPS + DOWN_STEPS,
+}
+
+
 def steps_for(action: Action) -> tuple[Step, ...]:
-    return UP_STEPS if action is Action.UP else DOWN_STEPS
+    return _STEPS[action]
 
 
+_DATA_KEPT = "Las operaciones registradas y los demás datos se conservan."
 _SUCCESS: dict[Action, str] = {
     Action.UP: "Listo: el SSE está levantado.",
-    Action.DOWN: (
-        "Listo: el SSE está abajo. Las operaciones registradas y los demás "
-        "datos se conservan."
+    Action.DOWN: f"Listo: el SSE está abajo. {_DATA_KEPT}",
+    Action.FPGA_START: (
+        "Listo: el reactor simulado está encendido. «Ver tiempo real» muestra "
+        "los datos."
+    ),
+    Action.FPGA_STOP: (
+        "Listo: el reactor simulado está apagado. La operación quedó en Históricos."
+    ),
+    Action.STOP_AND_DOWN: (
+        f"Listo: la operación quedó en Históricos y el SSE está abajo. {_DATA_KEPT}"
     ),
 }
 # Cuando no se sabe que paso fallo (un error inesperado del lanzador).
 _FAILURE: dict[Action, str] = {
     Action.UP: "No se pudo levantar el SSE.",
     Action.DOWN: "No se pudo bajar el SSE.",
+    Action.FPGA_START: "No se pudo encender el reactor simulado.",
+    Action.FPGA_STOP: "No se pudo apagar el reactor simulado.",
+    Action.STOP_AND_DOWN: "No se pudo apagar el reactor simulado y bajar el SSE.",
 }
 UNEXPECTED_ERROR = (
     "Ocurrió un error inesperado en el lanzador. El detalle está en «Ver detalle»."
